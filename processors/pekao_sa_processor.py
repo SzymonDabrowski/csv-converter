@@ -141,6 +141,8 @@ class PekaoSaProcessor(processor.BankProcessor):
                 output_priority = priority.Priority.ESSENTIAL.value
             elif matching_category_group is Category.IGNORED:
                 output_priority = "-"
+            elif matching_category_group is Category.AMBIGUOUS:
+                output_priority = "-"
             else:
                 # Access the priority information and update it if needed
                 priority_enum = (
@@ -191,7 +193,11 @@ class PekaoSaProcessor(processor.BankProcessor):
                 ignored_data.append(item)
                 indices_to_remove.append(i)
             elif (  # Check for ambiguities
-                (isinstance(item[3], str) and item[3][0] == "-")
+                (
+                    item[1] == Category.AMBIGUOUS.value
+                    or isinstance(item[3], str)
+                    and item[3][0] == "-"
+                )
                 or (  # Check negative (income) value in 4th column
                     item[1] is None or item[1] == 0
                 )

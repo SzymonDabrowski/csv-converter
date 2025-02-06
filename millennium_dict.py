@@ -113,9 +113,16 @@ expected_categories = [
     "www.hebe.pl",
     "jmdif sp.z.o.o. hebe",
     "odsetki premiowe",
+    "pph andrzej macko",
+    "kahawa kawa i ksiazka",
+    "inter cars sa",
+    "okregowa stacja kont",
+    "intermarche",
+    "joanna pawełczyk-dudka terapia",
 ]
 
 categories = {
+    Category.AMBIGUOUS: [],  # filled during runtime
     Category.IGNORED: [
         "przelew własny",
         "przelew natychmiastowy",
@@ -150,6 +157,7 @@ categories = {
         "mmt supermarket oh24 swarzedz",
         "kaufland",
         "pakamera",
+        "intermarche",
     ],
     Category.HOUSEHOLD_APPLIANCE: ["pepco"],
     Category.TRANSPORTATION: [
@@ -171,6 +179,8 @@ categories = {
         "ec*mpay aplikacja",
         "ec*zasilenie konta",
         "automat spec sp zoo",
+        "inter cars sa",
+        "okregowa stacja kont",
     ],
     Category.HOUSE: ["leroy merlin"],
     Category.HEALTH: ["apteka", "stomatolog", "rentgen", "syntak spółka", "toaleta"],
@@ -182,7 +192,7 @@ categories = {
         "www.hebe.pl",
         "jmdif sp.z.o.o. hebe",
     ],
-    Category.SELF_PROGRESS: [],
+    Category.SELF_PROGRESS: ["joanna pawełczyk-dudka terapia"],
     Category.FUN: [
         "restauracja",
         "empik.com",
@@ -202,6 +212,8 @@ categories = {
         "lego",
         "muuburger",
         "www.kupbilecik.pl",
+        "pph andrzej macko",
+        "kahawa kawa i ksiazka",
     ],
     Category.BILLS: [
         "inea sa",
@@ -224,6 +236,10 @@ categories = {
 }
 
 category_groups = {
+    Category.AMBIGUOUS: {
+        "categories": categories[Category.AMBIGUOUS],
+        "priority": None,
+    },
     Category.IGNORED: {"categories": categories[Category.IGNORED], "priority": None},
     Category.FOOD: {
         "categories": categories[Category.FOOD],
