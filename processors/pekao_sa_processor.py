@@ -107,6 +107,10 @@ class PekaoSaProcessor(processor.BankProcessor):
         Returns:
             List[List[str]]: The output data with updated priority information.
         """
+        # since pekao does not support custom categories, investments needs to
+        # be treated in a special way here, in code
+        investments = ["xtb.sa", "xtb.com/pl", "www.binance"]
+        # change priority for some transactions
         exceptions = {priority.Priority.SHOULDNT_HAVE: ["żabka", "zabka", "mcdonalds"]}
 
         output_data = []
@@ -144,12 +148,18 @@ class PekaoSaProcessor(processor.BankProcessor):
             elif matching_category_group is Category.AMBIGUOUS:
                 output_priority = "-"
             else:
-                # Access the priority information and update it if needed
-                priority_enum = (
-                    category_groups[matching_category_group]["priority"]
-                    or priority.Priority.ESSENTIAL
-                )
-                output_priority = priority_enum.value  # Use the string representation
+                if row[1].lower() in investments:
+                    output_priority = "-"
+                    matching_category_group = Category.IGNORED
+                else:
+                    # Access the priority information and update it if needed
+                    priority_enum = (
+                        category_groups[matching_category_group]["priority"]
+                        or priority.Priority.ESSENTIAL
+                    )
+                    output_priority = (
+                        priority_enum.value
+                    )  # Use the string representation
 
             # change , to . in float values
             # FIXME: fix this and use locale or maybe add decimal separator
