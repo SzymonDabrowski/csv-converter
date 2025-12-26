@@ -155,6 +155,23 @@ expected_categories = [
     "4szpaki",
     "www.ezebra.pl",
     "healthyomnomnom.pl",
+    "www.reserved.com",
+    "eurospar",
+    "www.flowperfumes.com",
+    "stacja paliw",
+    "lpp mohito",
+    "diagnostyka s.a. swarzedz pol",
+    "lux med sp. z o.o.",
+    "krofel & gofer",
+    "action s.a.",
+    "swamed sp. z o.o.",
+    "romik zhamgaryan swarzedz",
+    "mamaiprawo.pl",
+    "www.swiatksiazki.pl",
+    "zaklady miesne lukow",
+    "przychodnia weterynaryj",
+    "dino zalasewo",
+    "millennium goodie spółka",
 ]
 
 categories = {
@@ -172,6 +189,7 @@ categories = {
         "SPŁATA KARTY",
         "www.xtb.com",  # investments are not considered spendings
         "www.binance",  # investments are not considered spendings
+        "millennium goodie spółka",  # cashback
     ],
     Category.FOOD: [
         "ert wypieki",
@@ -209,8 +227,11 @@ categories = {
         "delikatesy centrum",
         "piekarnia natura",
         "zm bystry swarzedz",
+        "eurospar",
+        "zaklady miesne lukow",
+        "dino zalasewo",
     ],
-    Category.HOUSEHOLD_APPLIANCE: ["pepco"],
+    Category.HOUSEHOLD_APPLIANCE: ["pepco", "action s.a."],
     Category.TRANSPORTATION: [
         "uber.com",
         "uber",
@@ -237,6 +258,7 @@ categories = {
         "centrum napraw pa64638 poznan",
         "sspp spp poznan",
         "spk swarzedz",
+        "stacja paliw",
     ],
     Category.HOUSE: [
         "leroy merlin",
@@ -249,6 +271,9 @@ categories = {
         "syntak spółka",
         "toaleta",
         "poradnia endorfina swarzedz",
+        "diagnostyka s.a. swarzedz pol",
+        "lux med sp. z o.o.",
+        "swamed sp. z o.o.",
     ],
     Category.BEAUTY: [
         "rossmann",
@@ -259,8 +284,13 @@ categories = {
         "jmdif sp.z.o.o. hebe",
         "4szpaki",
         "www.ezebra.pl",
+        "www.flowperfumes.com",
     ],
-    Category.SELF_PROGRESS: ["joanna pawełczyk-dudka terapia", "healthyomnomnom.pl"],
+    Category.SELF_PROGRESS: [
+        "joanna pawełczyk-dudka terapia",
+        "healthyomnomnom.pl",
+        "mamaiprawo.pl",
+    ],
     Category.FUN: [
         "restauracja",
         "empik.com",
@@ -289,6 +319,9 @@ categories = {
         "olio poznan",
         "kawiarnia kociak",
         "beza krowka",
+        "krofel & gofer",
+        "romik zhamgaryan swarzedz",
+        "www.swiatksiazki.pl",
     ],
     Category.BILLS: [
         "inea sa",
@@ -309,8 +342,10 @@ categories = {
         "ciuszki",
         "lpp reserved",
         "calzedonia",
+        "www.reserved.com",
+        "lpp mohito",
     ],  # washing
-    Category.DOG: ["maxi zoo", "gabinet weterynaryjny"],
+    Category.DOG: ["maxi zoo", "gabinet weterynaryjny", "przychodnia weterynaryj"],
 }
 
 category_groups = {
