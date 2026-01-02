@@ -52,6 +52,7 @@ expected_categories = [
 ]
 
 category_groups = {
+    Category.AMBIGUOUS: {"categories": [], "priority": None},  # filled during runtime
     Category.IGNORED: {
         "categories": [
             "premia, nagroda",
