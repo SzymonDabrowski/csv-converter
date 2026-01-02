@@ -1,8 +1,8 @@
 import argparse
 import logging
 import os
+import time
 from typing import Tuple
-import timeit
 from utils import csv_reader
 import bank
 from exceptions import exceptions
@@ -12,7 +12,10 @@ from processors import bank_processor
 import pekao_sa_dict
 import millennium_dict
 
-logging.basicConfig(level=logging.INFO)
+PROCESSOR_REGISTRY = {
+    tuple(pekao_sa_dict.signature): pekao_sa_processor.PekaoSaProcessor,
+    tuple(millennium_dict.signature): millennium_processor.MillenniumProcessor,
+}
 
 
 def determine_processor(filename: str) -> bank_processor.BankProcessor:
@@ -28,16 +31,14 @@ def determine_processor(filename: str) -> bank_processor.BankProcessor:
     Raises:
         WrongSignatureException: If the bank processor cannot be determined based on the signature.
     """
-    signature = csv_reader.Csv.get_column_names(filename)
-    if signature == pekao_sa_dict.signature:
-        return pekao_sa_processor.PekaoSaProcessor()
-    if signature == millennium_dict.signature:
-        return millennium_processor.MillenniumProcessor()
-
-    raise exceptions.WrongSignatureError(signature)
+    signature = tuple(csv_reader.Csv.get_column_names(filename))
+    try:
+        return PROCESSOR_REGISTRY[signature]()
+    except KeyError:
+        raise exceptions.WrongSignatureError(f"Unknown CSV signature: {signature}")
 
 
-def determine_output_files(args, filename) -> Tuple[str, str]:
+def determine_output_files(args, filename) -> Tuple[str, str, str]:
     """
     Determine the output file names based on the provided arguments and input filename.
 
@@ -46,7 +47,7 @@ def determine_output_files(args, filename) -> Tuple[str, str]:
         filename (str): Path to the CSV file.
 
     Returns:
-        Tuple[str, str]: A tuple containing the output file name and the ambiguous file name.
+        Tuple[str, str, str]: A tuple containing the output, ambiguous and ignored file name.
     """
     output_file = args.output
     base_filename, _ = os.path.splitext(os.path.basename(filename))
@@ -56,10 +57,6 @@ def determine_output_files(args, filename) -> Tuple[str, str]:
     ignored_file = os.path.splitext(output_file)[0] + "_ignored.csv"
 
     return (output_file, ambiguous_file, ignored_file)
-
-
-def export_data_with_time_measurement(output_data, output_file, sanitize=True):
-    return lambda: csv_reader.Csv.export(output_data, output_file, sanitize=sanitize)
 
 
 def main():
@@ -83,29 +80,26 @@ def main():
     data = csv_reader.Csv.read(filename, sanitize=True)
     processed_data = bank_instance.process(data)
 
-    ambiguous_data = []
     output_data, ambiguous_data, ignored_data = bank_instance.group_output_data(
         processed_data
     )
 
-    if output_data is None and ambiguous_data is None:
+    if not output_data and not ambiguous_data and not ignored_data:
         logging.info("No output data available")
     else:
         output_file, ambiguous_file, ignored_file = determine_output_files(
             args, filename
         )
 
-        # Measure the execution time with timeit
-        export_function = export_data_with_time_measurement(
-            output_data, output_file, sanitize=True
-        )
-        time = timeit.timeit(export_function, number=10)
-        print(f"Time taken to export: {time} seconds")
-
+        start = time.perf_counter()
         csv_reader.Csv.export(output_data, output_file, sanitize=True)
         csv_reader.Csv.export(ambiguous_data, ambiguous_file, sanitize=True)
         csv_reader.Csv.export(ignored_data, ignored_file, sanitize=True)
+        elapsed = time.perf_counter() - start
+
+        logging.info("Time taken to export: %.6f seconds", elapsed)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()
