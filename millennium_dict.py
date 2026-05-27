@@ -129,6 +129,7 @@ class CategoryHealth(StrEnum):
     DIAG_PL = "diag.pl"
     LUXMED = "lux med sp. z o.o."
     SWAMED = "swamed sp. z o.o."
+    SWAMED_ZALASEWO = "swamed zalasewo"
     CENTRUM_MEDYCZNE = "centrum medyczne"
 
 
@@ -149,6 +150,7 @@ class CategorySelfProgress(StrEnum):
     HEALTY_OMNOMNOM = "healthyomnomnom.pl"
     MAMA_I_PRAWO = "mamaiprawo.pl"
     DIALOG_SZKOLA_PSYCHOTERAPII = "dialog szkola psychoterap"
+    DECATHLON = "decathlon"
 
 
 class CategoryFun(StrEnum):
@@ -222,6 +224,10 @@ class CategoryDog(StrEnum):
     PRZYCHODNIA_WETERYNARYJNA = "przychodnia weterynaryj"
 
 
+class CategoryKid(StrEnum):
+    SMYK = "smyk spolka akcyjna"
+
+
 signature = [
     "Numer rachunku/karty",
     "Data transakcji",
@@ -255,6 +261,7 @@ CATEGORY_CONFIG = {
     Category.OTHERS: (CategoryOthers, priority.Priority.HAVE_TO_HAVE),
     Category.CLOTHES: (CategoryClothes, priority.Priority.HAVE_TO_HAVE),
     Category.DOG: (CategoryDog, priority.Priority.ESSENTIAL),
+    Category.KID: (CategoryKid, priority.Priority.ESSENTIAL),
 }
 
 category_groups = {

@@ -16,4 +16,5 @@ class Category(Enum):
     DOG = "Pies"
     AMBIGUOUS = "Ambiguous"
     IGNORED = "Ignored"
+    KID = "Dziecko"
     NONE = 0

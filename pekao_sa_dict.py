@@ -32,6 +32,7 @@ class CategoryTransportation(StrEnum):
     TRANSPORT_PUBLICZNY = "transport publiczny"
     PALIWO = "paliwo"
     TAXI = "taxi"
+    CLEANING = "myjnia, przeglądy i naprawy"
 
 
 class CategoryHouse(StrEnum):
@@ -81,6 +82,14 @@ class CategoryDog(StrEnum):
     ZWIERZETA_DOMOWE = "zwierzęta domowe"
 
 
+class CategoryKid(StrEnum):
+    CHILD_CARE = "opieka nad dzieckiem"
+    KINDERGARDEN = "opłaty za przedszkol"
+    CLOTHES_AND_ACCESORIES = "ubrania i akcesoria"
+    TOYS = "zabawki"
+    MONEY = "kieszonkowe"
+
+
 signature = [
     "Data księgowania",
     "Data waluty",
@@ -114,6 +123,7 @@ CATEGORY_CONFIG = {
     Category.OTHERS: (CategoryOthers, priority.Priority.HAVE_TO_HAVE),
     Category.CLOTHES: (CategoryClothes, priority.Priority.HAVE_TO_HAVE),
     Category.DOG: (CategoryDog, priority.Priority.ESSENTIAL),
+    Category.KID: (CategoryKid, priority.Priority.ESSENTIAL),
 }
 
 category_groups = {
