@@ -1,13 +1,10 @@
 import copy
-import logging
 from typing import List, Tuple
 from processors.bank_processor import BankProcessor
 
-logging.basicConfig(level=logging.INFO)
-
 
 class Bank:
-    def __init__(self, processor: BankProcessor):
+    def __init__(self, processor: BankProcessor) -> None:
         self.processor = processor
 
     def process(self, data: List):

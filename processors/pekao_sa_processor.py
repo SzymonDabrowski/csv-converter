@@ -227,4 +227,4 @@ class PekaoSaProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return pekao_sa_dict.category_groups
+        return pekao_sa_dict.category_groups.copy()
