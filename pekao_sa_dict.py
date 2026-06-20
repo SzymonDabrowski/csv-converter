@@ -12,7 +12,6 @@ class StrEnum(str, Enum):
 class CategoryIgnored(StrEnum):
     PREMIA_NAGRODA = "premia, nagroda"
     SPLATA_KARTY_KREDYTOWEJ = "spłata karty kredytowej"
-    CZYNSZ = "czynsz"
     WYNAGRODZENIE = "wynagrodzenie"
     SPLATA_KREDYTU_POZYCZKI = "spłata kredytu / pożyczki"
     PRZELEW_WEWN = "przelew wewnętrzny"
@@ -36,8 +35,7 @@ class CategoryTransportation(StrEnum):
 
 
 class CategoryHouse(StrEnum):
-    # empty for now
-    pass
+    CZYNSZ = "czynsz"
 
 
 class CategoryHealth(StrEnum):

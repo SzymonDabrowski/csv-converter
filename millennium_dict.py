@@ -13,6 +13,8 @@ class CategoryIgnored(StrEnum):
     """
     Investments are not expenses, as well as transfers
     between owned accounts and cashbacks
+    Paying back the credit card is not counted because
+    these expenses are already covered in regular payments
     """
 
     PRZELEW_WLASNY = "przelew własny"
@@ -33,6 +35,8 @@ class CategoryIgnored(StrEnum):
     BINANCE = "www.binance"
     BINANCE_COM = "binance.com"
     MILLENNIUM_GOODIE = "millennium goodie spółka"
+    CREDIT_CARD_PAYOFF = "WCZEŚN.SPŁ.KARTY"
+    CARD_PAYOFF = "SPŁATA KARTY"
 
 
 class CategoryFood(StrEnum):
@@ -54,6 +58,7 @@ class CategoryFood(StrEnum):
     PHU_ANNA = "phu anna"
     MIRABE = "mirabe"
     TOOGOODTOGO = "toogoodtogo"
+    TGTG = "tgtg"
     NATURA_ETC_SWARZEDZ = "natura etc swarzedz"
     MMT_SUPERMARKET_SWARZEDZ = "mmt supermarket oh24 swarzedz"
     KAUFLAND = "kaufland"
@@ -75,6 +80,8 @@ class CategoryFood(StrEnum):
     ZAKLADY_MIESNE_LUKOW = "zaklady miesne lukow"
     DINO_ZALASEWO = "dino zalasewo"
     NIE_SPIMY_LEPIMY = "nie spimy lepimy"
+    FOODSI = "www.foodsi.pl"
+    TOMEK_BULECZKI = "twoje sniadanie kostrzyn"
 
 
 class CategoryHouseholdAppliance(StrEnum):
@@ -116,6 +123,8 @@ class CategoryTransportation(StrEnum):
 class CategoryHouse(StrEnum):
     LEROY_MERLIN = "leroy merlin"
     CASTORAMA = "castorama"
+    SKLUM = "sklum"
+    BOGART = "sp bogart living"
 
 
 class CategoryHealth(StrEnum):
@@ -131,6 +140,7 @@ class CategoryHealth(StrEnum):
     SWAMED = "swamed sp. z o.o."
     SWAMED_ZALASEWO = "swamed zalasewo"
     CENTRUM_MEDYCZNE = "centrum medyczne"
+    MEDFEMINA = "medfemina"
 
 
 class CategoryBeauty(StrEnum):
@@ -143,6 +153,9 @@ class CategoryBeauty(StrEnum):
     CZTERY_SZPAKI = "4szpaki"
     EZEBRA = "www.ezebra.pl"
     FLOWERPERFUMES = "www.flowperfumes.com"
+    SALON_URODY_MARIUSZ = "salon urody mariusz"
+    JASKOLKA = "jaskolka.eco"
+    NENESS = "neness.pl"
 
 
 class CategorySelfProgress(StrEnum):
@@ -174,6 +187,7 @@ class CategoryFun(StrEnum):
     KUPBILECIK = "www.kupbilecik.pl"
     PPH_ANDRZEJ_MACKO = "pph andrzej macko"
     KAHAWA = "kahawa kawa i ksiazka"
+    KAHAWA_PL = "kahawa.pl"
     FAJRANT_POZNAN = "fajrant poznan"
     MUZEUM = "muzeum"
     STEAM_STORE = "www.store.steampowered.com"
@@ -185,6 +199,7 @@ class CategoryFun(StrEnum):
     ROMIK_ZHAMGARYAN_SWARZEDZ = "romik zhamgaryan swarzedz"
     SWIATKSIAZKI_PL = "www.swiatksiazki.pl"
     MEKSYK_SWARZEDZ = "meksyk swarzedz"
+    BOOKING_COM = "booking.com"
 
 
 class CategoryBills(StrEnum):
