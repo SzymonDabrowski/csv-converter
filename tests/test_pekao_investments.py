@@ -25,6 +25,7 @@ class PekaoInvestmentTests(unittest.TestCase):
         self.assertEqual(ambiguous, [])
         self.assertEqual(len(ignored), 1)
         self.assertEqual(ignored[0][1], Category.IGNORED.value)
+        self.assertEqual(ignored[0][2], "=")
 
 
 if __name__ == "__main__":

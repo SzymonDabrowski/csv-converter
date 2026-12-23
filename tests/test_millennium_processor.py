@@ -40,6 +40,25 @@ class MillenniumDateFormatTests(unittest.TestCase):
             ["01.12.2026", "11.12.2026"],
         )
 
+    def test_ignored_transaction_uses_equals_priority_marker(self):
+        data = [
+            [
+                "2026-12-01",
+                "PRZELEW PRZYCHODZĄCY",
+                "Counterparty",
+                "Przelew na drugie konto",
+                "",
+                "11856.12",
+            ]
+        ]
+
+        output_rows = MillenniumProcessor.process(
+            data, MillenniumProcessor.get_category_groups()
+        )
+
+        self.assertEqual(output_rows[0][1], "Ignored")
+        self.assertEqual(output_rows[0][2], "=")
+
 
 if __name__ == "__main__":
     unittest.main()

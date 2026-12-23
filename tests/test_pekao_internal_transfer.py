@@ -25,6 +25,7 @@ class PekaoInternalTransferTests(unittest.TestCase):
         self.assertEqual(ambiguous, [])
         self.assertEqual(len(ignored), 1)
         self.assertEqual(ignored[0][1], Category.IGNORED.value)
+        self.assertEqual(ignored[0][2], "=")
 
     def test_other_uncategorized_transaction_remains_in_others(self):
         data = [
