@@ -40,16 +40,31 @@ python.exe -m pre_commit run --all-files
 
 ### Usage
 
-1. Run the script with one or more input files:
-    ```
-    python bank_csv_converter.py input1.csv input2.csv -o output.csv
-    ```
+Run the converter with one or more input files:
 
-- `input1.csv`, `input2.csv` - paths to bank CSV files. Exact repeated source rows
-  across input files are included only once; rows that differ in any column remain.
-- `-o output.csv` - optional output file name. Without it, a single input produces
-  `out_<filename>.csv`, while multiple inputs produce `out_combined.csv`.
-- `--no-dedupe` - optional flag to keep repeated source rows across input files.
+```powershell
+python bank_csv_converter.py input1.csv input2.csv -o output.csv
+```
+
+- `input1.csv`, `input2.csv`: paths to supported bank CSV files.
+- Exact repeated source rows across different input files are included only once.
+  Rows that differ in any column are retained, and duplicate rows within one file
+  are preserved.
+- `-o output.csv`: optional output filename. By default, one input produces
+  `out_<filename>.csv` and multiple inputs produce `out_combined.csv`.
+- `--no-dedupe`: keep repeated source rows across input files.
+
+On Windows, run `run.bat` from the directory containing the bank CSV files to
+process them together. It skips generated `out_*.csv` files. This runs the
+converter, not the test suite.
+
+### Tests
+
+Run the unit tests separately from the repository directory:
+
+```powershell
+python -m unittest discover -s tests -v
+```
 
 ### Contributing
 
