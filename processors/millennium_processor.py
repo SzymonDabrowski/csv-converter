@@ -149,12 +149,18 @@ class MillenniumProcessor(processor.BankProcessor):
         output_data = []
         for row in data:
             output_row = [None] * 5
-            category = row[2].lower()  # 2 and 3 are merged now
-            description = row[2].lower()  # 1 is not descriptive, 2 and 3 are
+            category = row[2].lower()
+            description = row[2].lower()
 
             matching_category_group = MillenniumProcessor.get_category_group(
-                row, category, category_groups.items()
+                row,
+                row[1].lower(),
+                [(Category.IGNORED, category_groups[Category.IGNORED])],
             )
+            if matching_category_group is Category.NONE:
+                matching_category_group = MillenniumProcessor.get_category_group(
+                    row, category, category_groups.items()
+                )
             output_priority = ""
             # Check if any exception is a substring of the description
             exception_found = any(
