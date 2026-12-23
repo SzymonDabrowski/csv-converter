@@ -109,7 +109,7 @@ class PekaoSaProcessor(processor.BankProcessor):
         """
         # since pekao does not support custom categories, investments needs to
         # be treated in a special way here, in code
-        investments = ["xtb.sa", "xtb.com/pl", "www.binance"]
+        investments = ["xtb.sa", "xtb s.a.", "xtb.com/pl", "www.binance"]
         # change priority for some transactions
         exceptions = {priority.Priority.SHOULDNT_HAVE: ["żabka", "zabka", "mcdonalds"]}
 
