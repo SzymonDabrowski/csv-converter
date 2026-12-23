@@ -15,6 +15,7 @@ class CategoryIgnored(StrEnum):
     WYNAGRODZENIE = "wynagrodzenie"
     SPLATA_KREDYTU_POZYCZKI = "spłata kredytu / pożyczki"
     PRZELEW_WEWN = "przelew wewnętrzny"
+    PRZELEW_NA_DRUGIE_KONTO = "przelew na drugie konto"
     ODSETKI_ZWROT_Z_INWESTYCJI = "odsetki, zwrot z inwestycji"
     SPRZEDAZ = "sprzedaż"
 

@@ -6,13 +6,13 @@ import pekao_sa_dict
 from bank_names import BankName
 from category import Category
 import processors.bank_processor as processor
+from utils.config import OUTPUT_DATE_FORMAT
 
 
 class PekaoSaProcessor(processor.BankProcessor):
     name = BankName.PEKAO_SA
-    columns = [0, 2, 7, 11]
+    columns = [0, 2, 7, 11, 6]
     date_column = 0
-    date_format = "%d.%m.%Y"
     expected_categories = pekao_sa_dict.expected_categories
     category_columns = [3]
 
@@ -46,7 +46,7 @@ class PekaoSaProcessor(processor.BankProcessor):
         filtered_data = [[row[i] for i in PekaoSaProcessor.columns] for row in data]
         filtered_data.sort(
             key=lambda x: datetime.strptime(
-                x[PekaoSaProcessor.date_column], PekaoSaProcessor.date_format
+                x[PekaoSaProcessor.date_column], OUTPUT_DATE_FORMAT
             )
         )
 
@@ -118,6 +118,11 @@ class PekaoSaProcessor(processor.BankProcessor):
             output_row = [None] * 5
             category = row[3].lower()
             description = row[1].lower()
+            operation_title = row[4].lower()
+            is_internal_transfer = (
+                pekao_sa_dict.CategoryIgnored.PRZELEW_NA_DRUGIE_KONTO.value
+                in operation_title
+            )
 
             # Find the category group based on the category
             matching_category_group = Category.NONE
@@ -125,6 +130,8 @@ class PekaoSaProcessor(processor.BankProcessor):
                 if category in group_info["categories"]:
                     matching_category_group = category_group
                     break
+            if is_internal_transfer:
+                matching_category_group = Category.IGNORED
 
             output_priority = ""
             # Check if any exception is a substring of the description
@@ -132,7 +139,9 @@ class PekaoSaProcessor(processor.BankProcessor):
                 exception in description
                 for exception in exceptions[priority.Priority.SHOULDNT_HAVE]
             )
-            if exception_found:
+            if is_internal_transfer:
+                output_priority = "-"
+            elif exception_found:
                 output_priority = (
                     priority.Priority.SHOULDNT_HAVE.value
                 )  # Use the string representation
