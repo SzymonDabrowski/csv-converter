@@ -30,13 +30,13 @@ class CategoryIgnored(StrEnum):
     PODATEK_OD_ODSETEK = "podatek od odsetek"
     BANK_MILLENNIUM_SA = "bank millennium sa"
     KAPITALIZACJA = "kapitalizacja ods."
-    SPLATA_KARTY = "SPŁATA KARTY"
+    SPLATA_KARTY = "spłata karty"
     XTB = "www.xtb.com"
     BINANCE = "www.binance"
     BINANCE_COM = "binance.com"
     MILLENNIUM_GOODIE = "millennium goodie spółka"
-    CREDIT_CARD_PAYOFF = "WCZEŚN.SPŁ.KARTY"
-    CARD_PAYOFF = "SPŁATA KARTY"
+    CREDIT_CARD_PAYOFF = "wcześn.spł.karty"
+    CARD_PAYOFF = "spłata karty"
 
 
 class CategoryFood(StrEnum):

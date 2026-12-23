@@ -59,6 +59,56 @@ class MillenniumDateFormatTests(unittest.TestCase):
         self.assertEqual(output_rows[0][1], "Ignored")
         self.assertEqual(output_rows[0][2], "=")
 
+    def test_credit_card_payoffs_are_categorized_as_ignored(self):
+        data = [
+            [
+                "2026-11-20",
+                "SPŁATA KARTY",
+                "",
+                "",
+                "-0.07",
+                "",
+            ],
+            [
+                "2026-11-27",
+                "WCZEŚN.SPŁ.KARTY:",
+                "",
+                "",
+                "-500.00",
+                "",
+            ],
+            [
+                "2026-12-02",
+                "WCZEŚN.SPŁ.KARTY:",
+                "",
+                "",
+                "-4664.85",
+                "",
+            ],
+            [
+                "2026-12-11",
+                "WCZEŚN.SPŁ.KARTY:",
+                "",
+                "",
+                "-843.59",
+                "",
+            ],
+        ]
+        category_groups = MillenniumProcessor.get_category_groups()
+        categories = MillenniumProcessor.get_categories(data)
+        MillenniumProcessor.update_categories(categories, category_groups)
+
+        output_rows = MillenniumProcessor.process(
+            [row.copy() for row in data], category_groups
+        )
+        regular, ambiguous, ignored = MillenniumProcessor.group_output_data(output_rows)
+
+        self.assertEqual(regular, [])
+        self.assertEqual(ambiguous, [])
+        self.assertEqual(len(ignored), 4)
+        self.assertEqual([row[1] for row in ignored], ["Ignored"] * 4)
+        self.assertEqual([row[2] for row in ignored], ["="] * 4)
+
 
 if __name__ == "__main__":
     unittest.main()
