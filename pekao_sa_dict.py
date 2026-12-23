@@ -12,7 +12,6 @@ class StrEnum(str, Enum):
 class CategoryIgnored(StrEnum):
     PREMIA_NAGRODA = "premia, nagroda"
     SPLATA_KARTY_KREDYTOWEJ = "spłata karty kredytowej"
-    CZYNSZ = "czynsz"
     WYNAGRODZENIE = "wynagrodzenie"
     SPLATA_KREDYTU_POZYCZKI = "spłata kredytu / pożyczki"
     PRZELEW_WEWN = "przelew wewnętrzny"
@@ -32,11 +31,11 @@ class CategoryTransportation(StrEnum):
     TRANSPORT_PUBLICZNY = "transport publiczny"
     PALIWO = "paliwo"
     TAXI = "taxi"
+    CLEANING = "myjnia, przeglądy i naprawy"
 
 
 class CategoryHouse(StrEnum):
-    # empty for now
-    pass
+    CZYNSZ = "czynsz"
 
 
 class CategoryHealth(StrEnum):
@@ -81,6 +80,14 @@ class CategoryDog(StrEnum):
     ZWIERZETA_DOMOWE = "zwierzęta domowe"
 
 
+class CategoryKid(StrEnum):
+    CHILD_CARE = "opieka nad dzieckiem"
+    KINDERGARDEN = "opłaty za przedszkol"
+    CLOTHES_AND_ACCESORIES = "ubrania i akcesoria"
+    TOYS = "zabawki"
+    MONEY = "kieszonkowe"
+
+
 signature = [
     "Data księgowania",
     "Data waluty",
@@ -114,6 +121,7 @@ CATEGORY_CONFIG = {
     Category.OTHERS: (CategoryOthers, priority.Priority.HAVE_TO_HAVE),
     Category.CLOTHES: (CategoryClothes, priority.Priority.HAVE_TO_HAVE),
     Category.DOG: (CategoryDog, priority.Priority.ESSENTIAL),
+    Category.KID: (CategoryKid, priority.Priority.ESSENTIAL),
 }
 
 category_groups = {
