@@ -193,8 +193,12 @@ class MillenniumProcessor(processor.BankProcessor):
             money = -1 * money
             money = str(money).replace(".", ",")
 
+            formatted_date = datetime.strptime(
+                row[0], MillenniumProcessor.date_format
+            ).strftime("%d.%m.%Y")
+
             output_row = [
-                row[0],
+                formatted_date,
                 matching_category_group.value,
                 output_priority,
                 money,
