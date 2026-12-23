@@ -6,6 +6,7 @@ import millennium_dict
 from bank_names import BankName
 from category import Category
 import processors.bank_processor as processor
+from utils.config import OUTPUT_DATE_FORMAT
 
 
 class MillenniumProcessor(processor.BankProcessor):
@@ -195,7 +196,7 @@ class MillenniumProcessor(processor.BankProcessor):
 
             formatted_date = datetime.strptime(
                 row[0], MillenniumProcessor.date_format
-            ).strftime("%d.%m.%Y")
+            ).strftime(OUTPUT_DATE_FORMAT)
 
             output_row = [
                 formatted_date,

@@ -40,13 +40,16 @@ python.exe -m pre_commit run --all-files
 
 ### Usage
 
-1. Run the script:
+1. Run the script with one or more input files:
     ```
-    python bank_csv_converter.py input.csv output.csv
+    python bank_csv_converter.py input1.csv input2.csv -o output.csv
     ```
 
-- input.csv - replace with the path to your input CSV file.
-- (optional) output.csv - replace with the desired output file name.
+- `input1.csv`, `input2.csv` - paths to bank CSV files. Exact repeated source rows
+  across input files are included only once; rows that differ in any column remain.
+- `-o output.csv` - optional output file name. Without it, a single input produces
+  `out_<filename>.csv`, while multiple inputs produce `out_combined.csv`.
+- `--no-dedupe` - optional flag to keep repeated source rows across input files.
 
 ### Contributing
 
