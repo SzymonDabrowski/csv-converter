@@ -14,5 +14,7 @@ class Category(Enum):
     OTHERS = "Inne"
     CLOTHES = "Odzież"
     DOG = "Pies"
-    IGNORED = -1
+    AMBIGUOUS = "Ambiguous"
+    IGNORED = "Ignored"
+    KID = "Dziecko"
     NONE = 0

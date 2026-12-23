@@ -6,13 +6,13 @@ import pekao_sa_dict
 from bank_names import BankName
 from category import Category
 import processors.bank_processor as processor
+from utils.config import OUTPUT_DATE_FORMAT
 
 
 class PekaoSaProcessor(processor.BankProcessor):
     name = BankName.PEKAO_SA
-    columns = [0, 2, 7, 11]
+    columns = [0, 2, 7, 11, 6]
     date_column = 0
-    date_format = "%d.%m.%Y"
     expected_categories = pekao_sa_dict.expected_categories
     category_columns = [3]
 
@@ -46,7 +46,7 @@ class PekaoSaProcessor(processor.BankProcessor):
         filtered_data = [[row[i] for i in PekaoSaProcessor.columns] for row in data]
         filtered_data.sort(
             key=lambda x: datetime.strptime(
-                x[PekaoSaProcessor.date_column], PekaoSaProcessor.date_format
+                x[PekaoSaProcessor.date_column], OUTPUT_DATE_FORMAT
             )
         )
 
@@ -107,6 +107,10 @@ class PekaoSaProcessor(processor.BankProcessor):
         Returns:
             List[List[str]]: The output data with updated priority information.
         """
+        # since pekao does not support custom categories, investments needs to
+        # be treated in a special way here, in code
+        investments = ["xtb.sa", "xtb s.a.", "xtb.com/pl", "www.binance"]
+        # change priority for some transactions
         exceptions = {priority.Priority.SHOULDNT_HAVE: ["żabka", "zabka", "mcdonalds"]}
 
         output_data = []
@@ -114,6 +118,11 @@ class PekaoSaProcessor(processor.BankProcessor):
             output_row = [None] * 5
             category = row[3].lower()
             description = row[1].lower()
+            operation_title = row[4].lower()
+            is_internal_transfer = (
+                pekao_sa_dict.CategoryIgnored.PRZELEW_NA_DRUGIE_KONTO.value
+                in operation_title
+            )
 
             # Find the category group based on the category
             matching_category_group = Category.NONE
@@ -121,6 +130,8 @@ class PekaoSaProcessor(processor.BankProcessor):
                 if category in group_info["categories"]:
                     matching_category_group = category_group
                     break
+            if is_internal_transfer:
+                matching_category_group = Category.IGNORED
 
             output_priority = ""
             # Check if any exception is a substring of the description
@@ -128,7 +139,9 @@ class PekaoSaProcessor(processor.BankProcessor):
                 exception in description
                 for exception in exceptions[priority.Priority.SHOULDNT_HAVE]
             )
-            if exception_found:
+            if is_internal_transfer:
+                output_priority = "-"
+            elif exception_found:
                 output_priority = (
                     priority.Priority.SHOULDNT_HAVE.value
                 )  # Use the string representation
@@ -141,13 +154,21 @@ class PekaoSaProcessor(processor.BankProcessor):
                 output_priority = priority.Priority.ESSENTIAL.value
             elif matching_category_group is Category.IGNORED:
                 output_priority = "-"
+            elif matching_category_group is Category.AMBIGUOUS:
+                output_priority = "-"
             else:
-                # Access the priority information and update it if needed
-                priority_enum = (
-                    category_groups[matching_category_group]["priority"]
-                    or priority.Priority.ESSENTIAL
-                )
-                output_priority = priority_enum.value  # Use the string representation
+                if row[1].lower() in investments:
+                    output_priority = "-"
+                    matching_category_group = Category.IGNORED
+                else:
+                    # Access the priority information and update it if needed
+                    priority_enum = (
+                        category_groups[matching_category_group]["priority"]
+                        or priority.Priority.ESSENTIAL
+                    )
+                    output_priority = (
+                        priority_enum.value
+                    )  # Use the string representation
 
             # change , to . in float values
             # FIXME: fix this and use locale or maybe add decimal separator
@@ -191,7 +212,11 @@ class PekaoSaProcessor(processor.BankProcessor):
                 ignored_data.append(item)
                 indices_to_remove.append(i)
             elif (  # Check for ambiguities
-                (isinstance(item[3], str) and item[3][0] == "-")
+                (
+                    item[1] == Category.AMBIGUOUS.value
+                    or isinstance(item[3], str)
+                    and item[3][0] == "-"
+                )
                 or (  # Check negative (income) value in 4th column
                     item[1] is None or item[1] == 0
                 )
@@ -211,4 +236,4 @@ class PekaoSaProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return pekao_sa_dict.category_groups
+        return pekao_sa_dict.category_groups.copy()

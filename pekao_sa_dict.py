@@ -1,5 +1,93 @@
 import priority
+from enum import Enum
 from category import Category
+
+
+class StrEnum(str, Enum):
+    @classmethod
+    def values(cls):
+        return [member.value for member in cls]
+
+
+class CategoryIgnored(StrEnum):
+    PREMIA_NAGRODA = "premia, nagroda"
+    SPLATA_KARTY_KREDYTOWEJ = "spłata karty kredytowej"
+    WYNAGRODZENIE = "wynagrodzenie"
+    SPLATA_KREDYTU_POZYCZKI = "spłata kredytu / pożyczki"
+    PRZELEW_WEWN = "przelew wewnętrzny"
+    PRZELEW_NA_DRUGIE_KONTO = "przelew na drugie konto"
+    ODSETKI_ZWROT_Z_INWESTYCJI = "odsetki, zwrot z inwestycji"
+    SPRZEDAZ = "sprzedaż"
+
+
+class CategoryFood(StrEnum):
+    ARTYKULY_SPOZYWCZE = "artykuły spożywcze"
+
+
+class CategoryHouseholdAppliance(StrEnum):
+    WYPOSAZENIE = "wyposażenie"
+
+
+class CategoryTransportation(StrEnum):
+    TRANSPORT_PUBLICZNY = "transport publiczny"
+    PALIWO = "paliwo"
+    TAXI = "taxi"
+    CLEANING = "myjnia, przeglądy i naprawy"
+
+
+class CategoryHouse(StrEnum):
+    CZYNSZ = "czynsz"
+
+
+class CategoryHealth(StrEnum):
+    LEKARSTWA = "lekarstwa"
+
+
+class CategoryBeauty(StrEnum):
+    KOSMETYKI = "kosmetyki"
+    URODA_FRYZJER_KOSMETYCZKA = "uroda, fryzjer, kosmetyczka"
+
+
+class CategorySelfProgress(StrEnum):
+    KSIAZKI = "książki"
+
+
+class CategoryFun(StrEnum):
+    RESTAURACJE_KAWIARNIE = "restauracje i kawiarnie"
+    FOTOGRAFIA = "fotografia"
+    MULTIMEDIA = "multimedia"
+
+
+class CategoryBills(StrEnum):
+    OPLATY_BANKOWE = "opłaty bankowe"
+    PODATKI = "podatki"
+    INTERNET_TV_TELEFON = "internet, tv, telefon"
+    UBEZPIECZENIA = "ubezpieczenia"
+
+
+class CategoryOthers(StrEnum):
+    HOTELE = "hotele"
+    ZAKUPY_PRZEZ_INTERNET = "zakupy przez internet"
+    INNE = "inne"
+    BEZ_KATEGORII = "bez kategorii"
+    OGROD = "ogród"
+
+
+class CategoryClothes(StrEnum):
+    UBRANIA = "ubrania"
+
+
+class CategoryDog(StrEnum):
+    ZWIERZETA_DOMOWE = "zwierzęta domowe"
+
+
+class CategoryKid(StrEnum):
+    CHILD_CARE = "opieka nad dzieckiem"
+    KINDERGARDEN = "opłaty za przedszkol"
+    CLOTHES_AND_ACCESORIES = "ubrania i akcesoria"
+    TOYS = "zabawki"
+    MONEY = "kieszonkowe"
+
 
 signature = [
     "Data księgowania",
@@ -16,109 +104,40 @@ signature = [
     "Kategoria",
 ]
 
-expected_categories = [
-    "kosmetyki",
-    "hotele",
-    "restauracje i kawiarnie",
-    "uroda, fryzjer, kosmetyczka",
-    "premia, nagroda",
-    "inne",
-    "artykuły spożywcze",
-    "zakupy przez internet",
-    "przelew wewnętrzny",
-    "czynsz",
-    "fotografia",
-    "książki",
-    "lekarstwa",
-    "ubrania",
-    "bez kategorii",
-    "wynagrodzenie",
-    "odsetki, zwrot z inwestycji",
-    "spłata kredytu / pożyczki",
-    "ogród",
-    "opłaty bankowe",
-    "paliwo",
-    "transport publiczny",
-    "podatki",
-    "multimedia",
-    "spłata karty kredytowej",
-    # TODO: test if categories below have correct descriptions/values in output files
-    "zwierzęta domowe",
-    "taxi",
-    "internet, tv, telefon",
-    "sprzedaż",
-    "wyposażenie",
-    "ubezpieczenia",
-]
+CATEGORY_CONFIG = {
+    Category.AMBIGUOUS: (None, None),  # filled at runtime
+    Category.IGNORED: (CategoryIgnored, None),
+    Category.FOOD: (CategoryFood, priority.Priority.ESSENTIAL),
+    Category.HOUSEHOLD_APPLIANCE: (
+        CategoryHouseholdAppliance,
+        priority.Priority.ESSENTIAL,
+    ),
+    Category.TRANSPORTATION: (CategoryTransportation, priority.Priority.HAVE_TO_HAVE),
+    Category.HOUSE: (CategoryHouse, priority.Priority.HAVE_TO_HAVE),
+    Category.HEALTH: (CategoryHealth, priority.Priority.ESSENTIAL),
+    Category.BEAUTY: (CategoryBeauty, priority.Priority.HAVE_TO_HAVE),
+    Category.SELF_PROGRESS: (CategorySelfProgress, priority.Priority.NICE_TO_HAVE),
+    Category.FUN: (CategoryFun, priority.Priority.NICE_TO_HAVE),
+    Category.BILLS: (CategoryBills, priority.Priority.HAVE_TO_HAVE),
+    Category.OTHERS: (CategoryOthers, priority.Priority.HAVE_TO_HAVE),
+    Category.CLOTHES: (CategoryClothes, priority.Priority.HAVE_TO_HAVE),
+    Category.DOG: (CategoryDog, priority.Priority.ESSENTIAL),
+    Category.KID: (CategoryKid, priority.Priority.ESSENTIAL),
+}
 
 category_groups = {
-    Category.IGNORED: {
-        "categories": [
-            "premia, nagroda",
-            "spłata karty kredytowej",
-            "czynsz",
-            "wynagrodzenie",
-            "spłata kredytu / pożyczki",
-            "przelew wewnętrzny",
-            "odsetki, zwrot z inwestycji",
-            "sprzedaż",
-        ],
-        "priority": None,
-    },
-    Category.FOOD: {
-        "categories": ["artykuły spożywcze"],
-        "priority": priority.Priority.ESSENTIAL,
-    },
-    Category.HOUSEHOLD_APPLIANCE: {
-        "categories": ["wyposażenie"],
-        "priority": priority.Priority.ESSENTIAL,
-    },
-    Category.TRANSPORTATION: {
-        "categories": ["transport publiczny", "paliwo", "taxi"],
-        "priority": priority.Priority.HAVE_TO_HAVE,
-    },
-    Category.HOUSE: {"categories": [], "priority": priority.Priority.HAVE_TO_HAVE},
-    Category.HEALTH: {
-        "categories": ["lekarstwa"],
-        "priority": priority.Priority.ESSENTIAL,
-    },
-    Category.BEAUTY: {
-        "categories": ["kosmetyki", "uroda, fryzjer, kosmetyczka"],
-        "priority": priority.Priority.HAVE_TO_HAVE,
-    },
-    Category.SELF_PROGRESS: {
-        "categories": ["książki"],
-        "priority": priority.Priority.NICE_TO_HAVE,
-    },
-    Category.FUN: {
-        "categories": ["restauracje i kawiarnie", "fotografia", "multimedia"],
-        "priority": priority.Priority.NICE_TO_HAVE,
-    },
-    Category.BILLS: {
-        "categories": [
-            "opłaty bankowe",
-            "podatki",
-            "internet, tv, telefon",
-            "ubezpieczenia",
-        ],
-        "priority": priority.Priority.HAVE_TO_HAVE,
-    },
-    Category.OTHERS: {
-        "categories": [
-            "hotele",
-            "zakupy przez internet",
-            "inne",
-            "bez kategorii",
-            "ogród",
-        ],
-        "priority": priority.Priority.HAVE_TO_HAVE,
-    },
-    Category.CLOTHES: {
-        "categories": ["ubrania"],
-        "priority": priority.Priority.HAVE_TO_HAVE,
-    },
-    Category.DOG: {
-        "categories": ["zwierzęta domowe"],
-        "priority": priority.Priority.ESSENTIAL,
-    },
+    category: {
+        "categories": enum_cls.values() if enum_cls else [],
+        "priority": cat_priority,
+    }
+    for category, (enum_cls, cat_priority) in CATEGORY_CONFIG.items()
 }
+
+expected_categories = sorted(
+    {
+        value
+        for enum_cls, _ in CATEGORY_CONFIG.values()
+        if enum_cls
+        for value in enum_cls.values()
+    }
+)

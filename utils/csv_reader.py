@@ -1,65 +1,70 @@
 import csv
-from typing import List
+import logging
 import chardet
 from utils import sanitizer
 
+Row = list[str]
+Table = list[Row]
+
+logger = logging.getLogger(__name__)
+
 
 class Csv:
+    SAMPLE_SIZE = 4096
+    ENCODING_SAMPLE_SIZE = 8192
+
     @staticmethod
-    def read(filename: str, sanitize: bool = False) -> List[List[str]]:
-        encoding = "utf-8"
+    def _detect_encoding(filename: str) -> str:
         with open(filename, "rb") as raw_file:
-            encoding = chardet.detect(raw_file.read(1024))["encoding"]
+            sample = raw_file.read(Csv.ENCODING_SAMPLE_SIZE)
+            result = chardet.detect(sample)
+            return result.get("encoding") or "utf-8"
+
+    @staticmethod
+    def _detect_dialect(sample: str) -> csv.Dialect:
+        try:
+            return csv.Sniffer().sniff(sample)
+        except csv.Error:
+            logger.warning("Could not detect CSV dialect, using excel default")
+            return csv.get_dialect("excel")
+
+    @staticmethod
+    def read(filename: str, sanitize: bool = False) -> Table:
+        encoding = Csv._detect_encoding(filename)
 
         with open(filename, "r", newline="", encoding=encoding) as file:
-            raw_data = file.read()
-            # Remove single quotes from the data
-            # Pekao SA files contain some single quotes
-            # due to this fact this reader reads less fields
-            # than there are columns
-            cleaned_data = raw_data.replace("'", "")
+            sample = file.read(Csv.SAMPLE_SIZE)
+            dialect = Csv._detect_dialect(sample)
+            file.seek(0)
 
-            # Use csv.Sniffer to detect the dialect from the cleaned data
-            sample = cleaned_data[:4096]
-            try:
-                dialect = csv.Sniffer().sniff(sample)
-            except csv.Error:
-                dialect = csv.get_dialect("excel")  # Default dialect
+            reader = csv.reader(file, dialect)
 
-            reader = csv.reader(
-                cleaned_data.splitlines(),
-                delimiter=dialect.delimiter,
-                quotechar=dialect.quotechar,
-            )
             data = list(reader)
-            return sanitizer.Sanitizer.sanitize_data(data) if sanitize else data
+
+        return sanitizer.Sanitizer.sanitize_data(data) if sanitize else data
 
     @staticmethod
-    def export(data: List[List[str]], filename: str, sanitize: bool = False) -> None:
-        # About 10% faster execution than sanitizng each row separately
-        # when calling writer.writerow(), while using recursive
-        # implementation of sanitize_data
+    def export(data: Table, filename: str, sanitize: bool = False) -> None:
         if sanitize:
             data = sanitizer.Sanitizer.sanitize_data(data)
 
         with open(filename, "w", newline="", encoding="utf-8") as file:
             writer = csv.writer(
-                file, delimiter="\t", quotechar='"', quoting=csv.QUOTE_MINIMAL
+                file,
+                delimiter="\t",
+                quotechar='"',
+                quoting=csv.QUOTE_MINIMAL,
             )
-            for row in data:
-                writer.writerow(row)
+            writer.writerows(data)
 
     @staticmethod
-    def get_column_names(filename: str):
-        encoding = "utf-8"
-        with open(filename, "rb") as raw_file:
-            encoding = chardet.detect(raw_file.read(1024))["encoding"]
+    def get_column_names(filename: str) -> Row:
+        encoding = Csv._detect_encoding(filename)
 
         with open(filename, "r", newline="", encoding=encoding) as file:
-            dialect = csv.Sniffer().sniff(file.read(4096))  # throws
+            sample = file.read(Csv.SAMPLE_SIZE)
+            dialect = Csv._detect_dialect(sample)
             file.seek(0)
-            reader = csv.reader(
-                file, delimiter=dialect.delimiter, quotechar=dialect.quotechar
-            )
-            data = next(reader)
-        return data
+
+            reader = csv.reader(file, dialect)
+            return next(reader)

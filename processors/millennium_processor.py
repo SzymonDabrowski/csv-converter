@@ -6,6 +6,7 @@ import millennium_dict
 from bank_names import BankName
 from category import Category
 import processors.bank_processor as processor
+from utils.config import OUTPUT_DATE_FORMAT
 
 
 class MillenniumProcessor(processor.BankProcessor):
@@ -65,19 +66,12 @@ class MillenniumProcessor(processor.BankProcessor):
         Returns:
             List[str]: The distinct values from the specified column.
         """
-
-        # for column in bank.category_columns:
-        #     distinct_values = distinct_values.union(set(row[column].lower() for row in data[1:]))
-        #
-        # append both columns to avoid false results in update_categories
-        distinct_values = set()
-        distinct_values = distinct_values.union(
-            set(
+        return list(
+            {
                 MillenniumProcessor.append(row, MillenniumProcessor.category_columns)
                 for row in data[1:]
-            )
+            }
         )
-        return list(distinct_values)
 
     @staticmethod
     def append(row: List, columns: List) -> List:
@@ -88,10 +82,7 @@ class MillenniumProcessor(processor.BankProcessor):
         # appending with ", " return different result.
         # such a result has some strings that should have
         # been filtered away by update_categories()
-        result = ""
-        for column in columns:
-            result = result + " " + row[column].lower()
-        return result
+        return " ".join(row[column].lower() for column in columns)
 
     @staticmethod
     def update_categories(real_categories: List, category_groups: Dict):
@@ -111,11 +102,15 @@ class MillenniumProcessor(processor.BankProcessor):
                 if expected_value in actual_value:
                     real_categories.remove(actual_value)
 
+        # remove blank string before adding them to ambiguous category group
+        # otherwise each item with e.g. a whitespace will be categorized as ambiguous
+        real_categories = [cat for cat in real_categories if cat.strip()]
+
         # Perhaps these values should not be added as categories?
         if real_categories:
-            category_groups[Category.OTHERS]["categories"].extend(real_categories)
+            category_groups[Category.AMBIGUOUS]["categories"].extend(real_categories)
             logging.info(
-                f'The following new categories were added to the "Inne" category group: {real_categories}'
+                f'The following new categories were added to the "Ambiguous" category group: {real_categories}'
             )
 
     @staticmethod
@@ -160,7 +155,6 @@ class MillenniumProcessor(processor.BankProcessor):
             matching_category_group = MillenniumProcessor.get_category_group(
                 row, category, category_groups.items()
             )
-
             output_priority = ""
             # Check if any exception is a substring of the description
             exception_found = any(
@@ -176,11 +170,10 @@ class MillenniumProcessor(processor.BankProcessor):
                 logging.warning(
                     f"Category '{category}' not found in millennium category_groups"
                 )
-                # assign default value
-                output_priority = (
-                    priority.Priority.ESSENTIAL.value
-                )  # Use the string representation
+                output_priority = None
             elif matching_category_group is Category.IGNORED:
+                output_priority = "="
+            elif matching_category_group is Category.AMBIGUOUS:
                 output_priority = "="
             else:
                 # Access the priority information and update it if needed
@@ -201,8 +194,12 @@ class MillenniumProcessor(processor.BankProcessor):
             money = -1 * money
             money = str(money).replace(".", ",")
 
+            formatted_date = datetime.strptime(
+                row[0], MillenniumProcessor.date_format
+            ).strftime(OUTPUT_DATE_FORMAT)
+
             output_row = [
-                row[0],
+                formatted_date,
                 matching_category_group.value,
                 output_priority,
                 money,
@@ -215,25 +212,16 @@ class MillenniumProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_group(row, category, category_group_items):
         # Find the category group based on the category
-        matching_category_group = Category.NONE
-        found = False
         for category_group, group_info in category_group_items:
-            if found is True:
-                found = False
-                break
-
-            # category is a whole long string
-            # search for a substring of
+            # category is a whole long string. Search for a substring of
             # group_info['categories'] in it
-            for val in group_info["categories"]:
-                if val in category:
-                    # description should be changed, e.g. when string like:
-                    # jmp s.a. biedronka 101, poznan, ul... is found, replace it with:
-                    # a value from category_groups['categories'], i.e. jmp s.a. biedronka
-                    row[1] = val
-                    matching_category_group = category_group
-                    found = True
-        return matching_category_group
+            matching_categories = [
+                val for val in group_info["categories"] if val in category
+            ]
+            if matching_categories:
+                row[1] = matching_categories[0]
+                return category_group
+        return Category.NONE
 
     @staticmethod
     def group_output_data(data: List) -> Tuple:
@@ -248,7 +236,6 @@ class MillenniumProcessor(processor.BankProcessor):
             Tuple[List, List]: A tuple containing the correct data and ambiguous
             data in that order.
         """
-        # TODO: Category.IGNORED
         ambiguous_data = []
         ignored_data = []
         indices_to_remove = []
@@ -257,7 +244,12 @@ class MillenniumProcessor(processor.BankProcessor):
                 ignored_data.append(item)
                 indices_to_remove.append(i)
             elif (  # Check for ambiguities
-                (isinstance(item[3], str) and item[3] and item[3][0] == "-")
+                (
+                    item[1] == Category.AMBIGUOUS.value
+                    or isinstance(item[3], str)
+                    and item[3]
+                    and item[3][0] == "-"
+                )
                 or (  # Check negative (income) value in 4th column
                     item[1] is None or item[1] == 0
                 )
@@ -277,4 +269,4 @@ class MillenniumProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return millennium_dict.category_groups
+        return millennium_dict.category_groups.copy()
