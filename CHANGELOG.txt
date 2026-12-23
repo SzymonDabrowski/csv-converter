@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.5] - 2026-12-23
+
+### Added
+
+- Process multiple supported bank CSV files in one run.
+- Ignore Pekao internal transfers labeled "przelew na drugie konto".
+- Ignore XTB S.A. investment transactions.
+- Expand and refine bank transaction categories.
+
+### Changed
+
+- Deduplicate only exact source rows repeated across input files; rows that differ
+  in any column remain.
+- Update `run.bat` to process source files together and skip generated `out_*.csv`
+  files.
+- Normalize bank-specific transaction dates to a common output format.
+- Improve ambiguity handling and refactor CSV processing.
+
 ## [0.0.4] - 2025-02-06
 
 ### Changed
