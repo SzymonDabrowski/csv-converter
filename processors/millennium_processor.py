@@ -1,3 +1,4 @@
+import copy
 from typing import Dict, List, Tuple
 import logging
 from datetime import datetime
@@ -69,7 +70,7 @@ class MillenniumProcessor(processor.BankProcessor):
         return list(
             {
                 MillenniumProcessor.append(row, MillenniumProcessor.category_columns)
-                for row in data[1:]
+                for row in data
             }
         )
 
@@ -149,12 +150,18 @@ class MillenniumProcessor(processor.BankProcessor):
         output_data = []
         for row in data:
             output_row = [None] * 5
-            category = row[2].lower()  # 2 and 3 are merged now
-            description = row[2].lower()  # 1 is not descriptive, 2 and 3 are
+            category = row[2].lower()
+            description = row[2].lower()
 
             matching_category_group = MillenniumProcessor.get_category_group(
-                row, category, category_groups.items()
+                row,
+                row[1].lower(),
+                [(Category.IGNORED, category_groups[Category.IGNORED])],
             )
+            if matching_category_group is Category.NONE:
+                matching_category_group = MillenniumProcessor.get_category_group(
+                    row, category, category_groups.items()
+                )
             output_priority = ""
             # Check if any exception is a substring of the description
             exception_found = any(
@@ -269,4 +276,4 @@ class MillenniumProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return millennium_dict.category_groups.copy()
+        return copy.deepcopy(millennium_dict.category_groups)

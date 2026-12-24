@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.6] - 2026-12-24
+
+### Fixed
+
+- Preserve the first transaction from every bucket when merging multiple CSV
+  files.
+- Include the first transaction in category discovery for both bank processors.
+- Refresh regular, ambiguous, and ignored output files on every successful run.
+- Prevent category discovery and updates from mutating module-level category
+  dictionaries.
+- Use a consistent lowercase exception module and package export so imports
+  work on case-sensitive filesystems.
+
 ## [0.0.5] - 2026-12-23
 
 ### Added

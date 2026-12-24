@@ -1,3 +1,4 @@
+import copy
 from typing import Dict, List, Tuple
 import logging
 from datetime import datetime
@@ -64,8 +65,8 @@ class PekaoSaProcessor(processor.BankProcessor):
             List[str]: The distinct values from the specified column.
         """
         distinct_values = set(
-            row[PekaoSaProcessor.category_columns[0]].lower() for row in data[1:]
-        )  # Exclude header
+            row[PekaoSaProcessor.category_columns[0]].lower() for row in data
+        )
         return list(distinct_values)
 
     @staticmethod
@@ -140,7 +141,7 @@ class PekaoSaProcessor(processor.BankProcessor):
                 for exception in exceptions[priority.Priority.SHOULDNT_HAVE]
             )
             if is_internal_transfer:
-                output_priority = "-"
+                output_priority = "="
             elif exception_found:
                 output_priority = (
                     priority.Priority.SHOULDNT_HAVE.value
@@ -153,12 +154,12 @@ class PekaoSaProcessor(processor.BankProcessor):
                 # Use the string representation
                 output_priority = priority.Priority.ESSENTIAL.value
             elif matching_category_group is Category.IGNORED:
-                output_priority = "-"
+                output_priority = "="
             elif matching_category_group is Category.AMBIGUOUS:
                 output_priority = "-"
             else:
                 if row[1].lower() in investments:
-                    output_priority = "-"
+                    output_priority = "="
                     matching_category_group = Category.IGNORED
                 else:
                     # Access the priority information and update it if needed
@@ -236,4 +237,4 @@ class PekaoSaProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return pekao_sa_dict.category_groups.copy()
+        return copy.deepcopy(pekao_sa_dict.category_groups)
