@@ -5,6 +5,28 @@ from processors.pekao_sa_processor import PekaoSaProcessor
 
 
 class PekaoInternalTransferTests(unittest.TestCase):
+    def test_category_discovery_includes_first_transaction(self):
+        data = [
+            [
+                "01.12.2026",
+                "New merchant",
+                "-10,00",
+                "new category",
+                "Payee",
+            ],
+            [
+                "02.12.2026",
+                "Another merchant",
+                "-20,00",
+                "bez kategorii",
+                "Payee",
+            ],
+        ]
+
+        categories = PekaoSaProcessor.get_categories(data)
+
+        self.assertIn("new category", categories)
+
     def test_internal_transfer_is_grouped_as_ignored(self):
         data = [
             [
