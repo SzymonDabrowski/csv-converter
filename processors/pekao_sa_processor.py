@@ -64,8 +64,8 @@ class PekaoSaProcessor(processor.BankProcessor):
             List[str]: The distinct values from the specified column.
         """
         distinct_values = set(
-            row[PekaoSaProcessor.category_columns[0]].lower() for row in data[1:]
-        )  # Exclude header
+            row[PekaoSaProcessor.category_columns[0]].lower() for row in data
+        )
         return list(distinct_values)
 
     @staticmethod

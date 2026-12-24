@@ -69,7 +69,7 @@ class MillenniumProcessor(processor.BankProcessor):
         return list(
             {
                 MillenniumProcessor.append(row, MillenniumProcessor.category_columns)
-                for row in data[1:]
+                for row in data
             }
         )
 

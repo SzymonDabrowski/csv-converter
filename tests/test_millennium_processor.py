@@ -4,6 +4,16 @@ from processors.millennium_processor import MillenniumProcessor
 
 
 class MillenniumDateFormatTests(unittest.TestCase):
+    def test_category_discovery_includes_first_transaction(self):
+        data = [
+            ["2026-12-11", "UNIQUE FIRST MERCHANT", "", "payment", "", ""],
+            ["2026-12-01", "BIEDRONKA", "", "payment", "", ""],
+        ]
+
+        categories = MillenniumProcessor.get_categories(data)
+
+        self.assertIn("unique first merchant payment", categories)
+
     def test_sorts_iso_dates_and_formats_output_dates(self):
         source_rows = [
             [
