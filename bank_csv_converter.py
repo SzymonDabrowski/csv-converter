@@ -104,15 +104,10 @@ def merge_buckets(
     merged_ambiguous: List[List[str]] = []
     merged_ignored: List[List[str]] = []
 
-    for idx, (out_rows, amb_rows, ign_rows) in enumerate(buckets):
-        if idx == 0:
-            merged_output.extend(out_rows)
-            merged_ambiguous.extend(amb_rows)
-            merged_ignored.extend(ign_rows)
-        else:
-            merged_output.extend(out_rows[1:] if len(out_rows) > 1 else out_rows)
-            merged_ambiguous.extend(amb_rows[1:] if len(amb_rows) > 1 else amb_rows)
-            merged_ignored.extend(ign_rows[1:] if len(ign_rows) > 1 else ign_rows)
+    for out_rows, amb_rows, ign_rows in buckets:
+        merged_output.extend(out_rows)
+        merged_ambiguous.extend(amb_rows)
+        merged_ignored.extend(ign_rows)
 
     merged_output = sort_by_date(merged_output)
     merged_ambiguous = sort_by_date(merged_ambiguous)
