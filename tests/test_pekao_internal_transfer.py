@@ -1,10 +1,20 @@
 import unittest
+import copy
 
 from category import Category
+import pekao_sa_dict
 from processors.pekao_sa_processor import PekaoSaProcessor
 
 
 class PekaoInternalTransferTests(unittest.TestCase):
+    def test_category_group_updates_do_not_mutate_module_dictionary(self):
+        original = copy.deepcopy(pekao_sa_dict.category_groups)
+        groups = PekaoSaProcessor.get_category_groups()
+
+        groups[Category.OTHERS]["categories"].append("new category")
+
+        self.assertEqual(pekao_sa_dict.category_groups, original)
+
     def test_category_discovery_includes_first_transaction(self):
         data = [
             [

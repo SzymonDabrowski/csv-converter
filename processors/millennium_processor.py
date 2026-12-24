@@ -1,3 +1,4 @@
+import copy
 from typing import Dict, List, Tuple
 import logging
 from datetime import datetime
@@ -275,4 +276,4 @@ class MillenniumProcessor(processor.BankProcessor):
     @staticmethod
     def get_category_groups() -> Dict:
         """Returns bank specific category groups"""
-        return millennium_dict.category_groups.copy()
+        return copy.deepcopy(millennium_dict.category_groups)
