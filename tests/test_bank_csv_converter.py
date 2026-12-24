@@ -2,6 +2,7 @@ import unittest
 import os
 import tempfile
 
+from exceptions import WrongSignatureError
 from bank_csv_converter import (
     export_output_files,
     merge_buckets,
@@ -10,6 +11,9 @@ from bank_csv_converter import (
 
 
 class RemoveRowsSeenInPreviousFilesTests(unittest.TestCase):
+    def test_exception_is_exported_from_consistent_lowercase_package_module(self):
+        self.assertTrue(issubclass(WrongSignatureError, Exception))
+
     def test_removes_only_exact_rows_repeated_across_files(self):
         header = ["Description", "Balance"]
         row_with_first_balance = ["Card payment", "3206.85"]
