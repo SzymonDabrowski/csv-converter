@@ -116,6 +116,20 @@ def merge_buckets(
     return merged_output, merged_ambiguous, merged_ignored
 
 
+def export_output_files(
+    output_data: List[List[str]],
+    ambiguous_data: List[List[str]],
+    ignored_data: List[List[str]],
+    output_file: str,
+    ambiguous_file: str,
+    ignored_file: str,
+) -> None:
+    """Refresh all expected output files, including empty result groups."""
+    csv_reader.Csv.export(output_data, output_file, sanitize=True)
+    csv_reader.Csv.export(ambiguous_data, ambiguous_file, sanitize=True)
+    csv_reader.Csv.export(ignored_data, ignored_file, sanitize=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Process one or more CSV files.")
     parser.add_argument("filenames", nargs="+", type=str, help="Path(s) to CSV file(s)")
@@ -151,21 +165,19 @@ def main():
 
     output_data, ambiguous_data, ignored_data = merge_buckets(per_file_buckets)
 
-    if not output_data and not ambiguous_data and not ignored_data:
-        logging.info("No output data available")
-        return
-
     output_file, ambiguous_file, ignored_file = determine_output_files(
         args, args.filenames
     )
 
     start = time.perf_counter()
-    if output_data:
-        csv_reader.Csv.export(output_data, output_file, sanitize=True)
-    if ambiguous_data:
-        csv_reader.Csv.export(ambiguous_data, ambiguous_file, sanitize=True)
-    if ignored_data:
-        csv_reader.Csv.export(ignored_data, ignored_file, sanitize=True)
+    export_output_files(
+        output_data,
+        ambiguous_data,
+        ignored_data,
+        output_file,
+        ambiguous_file,
+        ignored_file,
+    )
     elapsed = time.perf_counter() - start
 
     logging.info("Time taken to export: %.6f seconds", elapsed)

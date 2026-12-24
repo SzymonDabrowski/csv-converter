@@ -1,6 +1,12 @@
 import unittest
+import os
+import tempfile
 
-from bank_csv_converter import merge_buckets, remove_rows_seen_in_previous_files
+from bank_csv_converter import (
+    export_output_files,
+    merge_buckets,
+    remove_rows_seen_in_previous_files,
+)
 
 
 class RemoveRowsSeenInPreviousFilesTests(unittest.TestCase):
@@ -62,6 +68,29 @@ class RemoveRowsSeenInPreviousFilesTests(unittest.TestCase):
         self.assertEqual(output, [first_output, second_output])
         self.assertEqual(ambiguous, [first_ambiguous, second_ambiguous])
         self.assertEqual(ignored, [first_ignored, second_ignored])
+
+    def test_export_refreshes_empty_output_groups(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_file = os.path.join(temp_dir, "out.csv")
+            ambiguous_file = os.path.join(temp_dir, "out_ambiguous.csv")
+            ignored_file = os.path.join(temp_dir, "out_ignored.csv")
+            for filename in (output_file, ambiguous_file, ignored_file):
+                with open(filename, "w", encoding="utf-8") as stale_file:
+                    stale_file.write("stale data")
+
+            export_output_files(
+                [["2026.01.01"]],
+                [],
+                [],
+                output_file,
+                ambiguous_file,
+                ignored_file,
+            )
+
+            with open(output_file, "r", encoding="utf-8") as refreshed_file:
+                self.assertIn("2026.01.01", refreshed_file.read())
+            self.assertEqual(os.path.getsize(ambiguous_file), 0)
+            self.assertEqual(os.path.getsize(ignored_file), 0)
 
 
 if __name__ == "__main__":
