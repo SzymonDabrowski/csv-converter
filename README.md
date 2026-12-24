@@ -11,6 +11,7 @@ This project is designed to process CSV files from a bank and perform various op
 - **Data Processing:** The project includes functionality to remove column names, filter and sort data, and handle ambiguous data.
 - **Category Management:** Categories are managed and compared, and priority exceptions are checked.
 - **Export Functionality:** Processed data can be exported to a new CSV file.
+- **Google Sheets Sync:** Optionally replace monthly transaction data in a Google spreadsheet.
 
 ## Getting Started
 
@@ -53,10 +54,44 @@ python bank_csv_converter.py input1.csv input2.csv -o output.csv
 - `-o output.csv`: optional output filename. By default, one input produces
   `out_<filename>.csv` and multiple inputs produce `out_combined.csv`.
 - `--no-dedupe`: keep repeated source rows across input files.
+- `--sync-google-sheets`: opt in to syncing the generated output to Google Sheets.
+- `--google-spreadsheet`: spreadsheet URL or ID; required when syncing.
 
 On Windows, run `run.bat` from the directory containing the bank CSV files to
 process them together. It skips generated `out_*.csv` files. This runs the
 converter, not the test suite.
+
+### Google Sheets Sync
+
+Syncing is opt-in and only updates month tabs that have transactions in the
+current output. The converter writes the five output columns to `B:F`, starting
+at row 41, and leaves the headers in row 40 untouched. On each touched tab it
+replaces the transaction area, preserving the 13 budget/category rows at the
+bottom. If more transaction rows are needed, it inserts rows before that
+protected block. Dates and amounts are written as spreadsheet numbers; other
+month tabs are left unchanged. Only `B:F` transaction values are replaced;
+when rows must be inserted, complete sheet rows shift down to preserve the
+budget block and the remaining row contents.
+
+Before the first sync:
+
+1. In Google Cloud Console, enable the Google Sheets API and create an OAuth
+   client ID for a Desktop app.
+2. Save the downloaded client JSON as `credentials.json` in the project
+   directory. The account used to authorize must have access to the spreadsheet.
+3. Run the converter with the sync options:
+
+   ```powershell
+   python bank_csv_converter.py input1.csv input2.csv `
+     --sync-google-sheets `
+     --google-spreadsheet "https://docs.google.com/spreadsheets/d/SPREADSHEET_ID/edit"
+   ```
+
+The first sync opens a browser for Google authorization. The refresh token is
+stored locally in `token.json`; both OAuth files are ignored by Git. Custom file
+locations can be provided with `--google-oauth-client` and
+`--google-oauth-token`. If a month tab or its protected budget block cannot be
+found, the sync stops before changing the spreadsheet.
 
 ### Tests
 

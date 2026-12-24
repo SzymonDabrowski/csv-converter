@@ -7,6 +7,7 @@ from typing import Iterable, List, Set, Tuple
 from utils import csv_reader
 from utils import sanitizer
 from utils.config import OUTPUT_DATE_FORMAT
+from utils import google_sheets
 import bank
 from exceptions import WrongSignatureError
 from processors import millennium_processor
@@ -145,8 +146,36 @@ def main():
         action="store_true",
         help="Disable cross-file deduplication",
     )
+    parser.add_argument(
+        "--sync-google-sheets",
+        action="store_true",
+        help="Opt in to syncing the output CSV to Google Sheets",
+    )
+    parser.add_argument(
+        "--google-spreadsheet",
+        type=str,
+        default=None,
+        help="Google Sheets URL or spreadsheet ID (required when syncing)",
+    )
+    parser.add_argument(
+        "--google-oauth-client",
+        type=str,
+        default="credentials.json",
+        help="Desktop OAuth client JSON file (default: credentials.json)",
+    )
+    parser.add_argument(
+        "--google-oauth-token",
+        type=str,
+        default="token.json",
+        help="Local OAuth token file (default: token.json)",
+    )
 
     args = parser.parse_args()
+    if args.sync_google_sheets and not args.google_spreadsheet:
+        parser.error("--google-spreadsheet is required with --sync-google-sheets")
+    if args.google_spreadsheet and not args.sync_google_sheets:
+        parser.error("--google-spreadsheet requires --sync-google-sheets")
+
     dedupe = not args.no_dedupe
 
     per_file_buckets = []
@@ -181,6 +210,19 @@ def main():
     elapsed = time.perf_counter() - start
 
     logging.info("Time taken to export: %.6f seconds", elapsed)
+
+    if args.sync_google_sheets:
+        output_rows = sanitizer.Sanitizer.sanitize_data(output_data)
+        if not output_rows:
+            logging.info("No output rows to sync; Google Sheets was not changed")
+        else:
+            service = google_sheets.create_sheets_service(
+                args.google_oauth_client, args.google_oauth_token
+            )
+            synced_months = google_sheets.sync_rows(
+                output_rows, args.google_spreadsheet, service
+            )
+            logging.info("Synchronized Google Sheets month tabs: %d", synced_months)
 
 
 if __name__ == "__main__":
