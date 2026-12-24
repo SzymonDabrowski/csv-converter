@@ -8,7 +8,7 @@ from utils import csv_reader
 from utils import sanitizer
 from utils.config import OUTPUT_DATE_FORMAT
 import bank
-from exceptions import exceptions
+from exceptions import WrongSignatureError
 from processors import millennium_processor
 from processors import pekao_sa_processor
 from processors import bank_processor
@@ -55,7 +55,7 @@ def determine_processor(filename: str) -> bank_processor.BankProcessor:
     try:
         return PROCESSOR_REGISTRY[signature]()
     except KeyError:
-        raise exceptions.WrongSignatureError(f"Unknown CSV signature: {signature}")
+        raise WrongSignatureError(f"Unknown CSV signature: {signature}")
 
 
 def determine_output_files(args, filenames: List[str]) -> Tuple[str, str, str]:
