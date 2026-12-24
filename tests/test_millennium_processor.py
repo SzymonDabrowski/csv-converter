@@ -1,9 +1,20 @@
 import unittest
+import copy
 
+import millennium_dict
+from category import Category
 from processors.millennium_processor import MillenniumProcessor
 
 
 class MillenniumDateFormatTests(unittest.TestCase):
+    def test_category_group_updates_do_not_mutate_module_dictionary(self):
+        original = copy.deepcopy(millennium_dict.category_groups)
+        groups = MillenniumProcessor.get_category_groups()
+
+        groups[Category.AMBIGUOUS]["categories"].append("new category")
+
+        self.assertEqual(millennium_dict.category_groups, original)
+
     def test_category_discovery_includes_first_transaction(self):
         data = [
             ["2026-12-11", "", "UNIQUE FIRST MERCHANT", "payment", "", ""],
