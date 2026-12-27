@@ -259,3 +259,19 @@ def list_transactions(
         )
         for row in rows
     ]
+
+
+def list_transaction_years(database_path: str) -> List[int]:
+    """Return years that have imported transactions."""
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(
+            """
+            SELECT DISTINCT CAST(substr(transaction_date, 1, 4) AS INTEGER) AS year
+            FROM transactions
+            ORDER BY year
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+    return [row["year"] for row in rows]

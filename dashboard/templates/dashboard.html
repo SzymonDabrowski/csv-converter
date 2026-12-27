@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local Finance Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
+      <form class="period-picker" method="get" action="{{ url_for('index') }}">
+        <label>
+          Year
+          <select name="year">
+            {% for option in available_years %}
+              <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          View
+          <select name="month">
+            <option value="" {% if not month %}selected{% endif %}>Full year</option>
+            {% for index in range(1, 13) %}
+              <option value="{{ index }}" {% if month == index %}selected{% endif %}>{{ month_names[index - 1] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit">Show</button>
+      </form>
+    </header>
+
+    <main>
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">{{ year }} · {{ selected_title }}</p>
+          <h1>Spending overview</h1>
+        </div>
+        {% if is_forecast %}
+          <span class="badge forecast">Includes forecast</span>
+        {% endif %}
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <section class="messages" aria-live="polite">
+            {% for category, message in messages %}
+              <p class="message {{ category }}">{{ message }}</p>
+            {% endfor %}
+          </section>
+        {% endif %}
+      {% endwith %}
+
+      <section class="cards" aria-label="Financial summary">
+        <article class="card">
+          <span class="card-label">{{ "Forecast spending" if is_forecast else "Spending" }}</span>
+          <strong>{{ format_minor(year_spending) }}</strong>
+          {% if is_forecast %}<span class="subtle">Editable by year and month below</span>{% endif %}
+        </article>
+        {% if selected_budget %}
+          <article class="card">
+            <span class="card-label">Monthly budget after mortgage</span>
+            <strong>{{ format_minor(selected_budget.salary_one_minor + selected_budget.salary_two_minor - selected_budget.mortgage_minor) }}</strong>
+          </article>
+          <article class="card">
+            <span class="card-label">Monthly balance</span>
+            <strong>{{ format_minor(year_balance) }}</strong>
+          </article>
+          <article class="card">
+            <span class="card-label">Running annual total</span>
+            <strong>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</strong>
+          </article>
+        {% else %}
+          <article class="card">
+            <span class="card-label">Year-end total</span>
+            <strong>{{ format_minor(year_balance) }}</strong>
+            <span class="subtle">Opening amount plus monthly balances</span>
+          </article>
+          <article class="card">
+            <span class="card-label">Imported transactions</span>
+            <strong>{{ transactions|length }}</strong>
+            <span class="subtle">Duplicate candidates remain visible</span>
+          </article>
+        {% endif %}
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">{{ year }}</p>
+            <h2>Monthly spending</h2>
+          </div>
+          <span class="subtle">Forecast bars are outlined</span>
+        </div>
+        <div class="year-chart" role="img" aria-label="Monthly spending chart for {{ year }}">
+          {% for point in chart %}
+            <a class="chart-column {% if point.forecast %}forecast-column{% endif %}"
+               href="{{ url_for('index', year=year, month=loop.index) }}"
+               title="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}">
+              <span class="chart-value">{{ format_minor(point.value) }}</span>
+              <span class="chart-bar" style="height: {{ point.height }}px"></span>
+              <span class="chart-label">{{ point.month }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+
+      <div class="two-column">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Spending breakdown</p>
+              <h2>By category</h2>
+            </div>
+          </div>
+          {% if category_totals %}
+            <ul class="breakdown">
+              {% for label, amount in category_totals %}
+                <li>
+                  <div class="breakdown-line"><span>{{ label }}</span><strong>{{ format_minor(amount) }}</strong></div>
+                  <span class="breakdown-track"><span style="width: {{ (amount * 100 / category_scale)|int }}%"></span></span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">No imported spending for this period yet.</p>
+          {% endif %}
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Spending breakdown</p>
+              <h2>By priority</h2>
+            </div>
+          </div>
+          {% if priority_totals %}
+            <ul class="breakdown">
+              {% for label, amount in priority_totals %}
+                <li>
+                  <div class="breakdown-line"><span>{{ label }}</span><strong>{{ format_minor(amount) }}</strong></div>
+                  <span class="breakdown-track"><span style="width: {{ (amount * 100 / priority_scale)|int }}%"></span></span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">No imported spending for this period yet.</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">{{ selected_title }}</p>
+            <h2>Transactions</h2>
+          </div>
+          <span class="subtle">{{ transactions|length }} row(s)</span>
+        </div>
+        {% if transactions %}
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th>Review</th></tr>
+              </thead>
+              <tbody>
+                {% for transaction in transactions %}
+                  <tr>
+                    <td>{{ transaction.transaction_date[8:10] }}.{{ transaction.transaction_date[5:7] }}.{{ transaction.transaction_date[:4] }}</td>
+                    <td>{{ transaction.category }}</td>
+                    <td>{{ transaction.priority }}</td>
+                    <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
+                    <td>{{ transaction.description }}</td>
+                    <td>{% if transaction.duplicate_candidate %}<span class="badge duplicate">Possible duplicate</span>{% else %}<span class="subtle">—</span>{% endif %}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="empty-state">Import the converter output to see transactions here.</p>
+        {% endif %}
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Local import</p>
+            <h2>Import converter output</h2>
+          </div>
+        </div>
+        <p class="subtle">Choose <code>out_combined.csv</code> (or another normalized output). The file is read locally and stored in this dashboard's SQLite database.</p>
+        <form class="import-form" method="post" action="{{ url_for('import_csv') }}" enctype="multipart/form-data">
+          <input type="file" name="file" accept=".csv,text/csv" required>
+          <button type="submit">Import transactions</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Planning</p>
+            <h2>Budget and forecasts</h2>
+          </div>
+        </div>
+        <form class="settings-form" method="post" action="{{ url_for('update_defaults') }}">
+          <input type="hidden" name="year" value="{{ year }}">
+          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+          <h3>Shared monthly defaults</h3>
+          <p class="subtle">These apply to months without an override.</p>
+          <div class="form-grid">
+            <label>Salary one <input name="salary_one" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_one_minor) }}" required></label>
+            <label>Salary two <input name="salary_two" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_two_minor) }}" required></label>
+            <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" value="{{ format_input(defaults.mortgage_minor) }}" required></label>
+            <label>Default monthly forecast <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(defaults.forecast_minor) }}" required></label>
+          </div>
+          <button type="submit">Save shared defaults</button>
+        </form>
+
+        <form class="settings-form" method="post" action="{{ url_for('update_year_settings') }}">
+          <input type="hidden" name="year" value="{{ year }}">
+          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+          <h3>{{ year }} settings</h3>
+          <div class="form-grid">
+            <label>Opening amount for the year <input name="opening_balance" type="number" step="0.01" value="{{ format_input(year_settings.opening_balance_minor) }}" required></label>
+            <label>Monthly forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
+          </div>
+          <button type="submit">Save year settings</button>
+        </form>
+
+        {% if month %}
+          <form class="settings-form" method="post" action="{{ url_for('update_month_overrides') }}">
+            <input type="hidden" name="year" value="{{ year }}">
+            <input type="hidden" name="month" value="{{ month }}">
+            <h3>{{ selected_title }} overrides</h3>
+            <p class="subtle">Blank fields inherit shared or yearly values. The forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
+            <div class="form-grid">
+              <label>Salary one <input name="salary_one" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(overrides.salary_one_minor) if overrides.salary_one_minor is not none else '' }}"></label>
+              <label>Salary two <input name="salary_two" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(overrides.salary_two_minor) if overrides.salary_two_minor is not none else '' }}"></label>
+              <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(overrides.mortgage_minor) if overrides.mortgage_minor is not none else '' }}"></label>
+              <label>Spending forecast <input name="forecast" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(overrides.forecast_minor) if overrides.forecast_minor is not none else '' }}"></label>
+            </div>
+            <button type="submit">Save month overrides</button>
+          </form>
+        {% else %}
+          <p class="empty-state">Open a month to enter monthly overrides or adjust its forecast.</p>
+        {% endif %}
+      </section>
+      <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
+    </main>
+  </body>
+</html>

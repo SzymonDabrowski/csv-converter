@@ -58,6 +58,35 @@ On Windows, run `run.bat` from the directory containing the bank CSV files to
 process them together. It skips generated `out_*.csv` files. This runs the
 converter, not the test suite.
 
+### Local Finance Dashboard
+
+The dashboard imports the converter's normalized, tab-delimited output; it does
+not replace the bank converter workflow or connect to a remote service. Install
+the project dependencies and start it locally:
+
+```powershell
+python dashboard_app.py
+```
+
+Open `http://127.0.0.1:5000`, then import `out_combined.csv` in the dashboard.
+Transactions and budget settings are stored in the local
+`bank_dashboard.sqlite3` file. The database is ignored by Git. To use a
+different local database file or port:
+
+```powershell
+python dashboard_app.py --database "C:\Users\you\Finance\dashboard.sqlite3" --port 5050
+```
+
+The dashboard offers year and month views, spending totals by category and
+priority, a monthly chart, and an editable budget. Enter two salary defaults
+and a mortgage; month-specific values can override them. Each year has an
+opening amount and monthly spending forecast. The initial forecast is 3,214 PLN
+per month; future months use the forecast unless you set a monthly override.
+Monthly balance is income minus mortgage minus spending, and the annual total
+adds each month's balance to the year's opening amount. Repeated transactions
+are imported rather than discarded and are marked as possible duplicates for
+review.
+
 ### Tests
 
 Run the unit tests separately from the repository directory:
