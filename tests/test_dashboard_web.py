@@ -4,14 +4,15 @@ import tempfile
 import unittest
 
 from dashboard.finance import get_effective_budget
+from dashboard.store import import_normalized_csv
 from dashboard.web import create_app
 
 
 class DashboardWebTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        database_path = os.path.join(self.temp_dir.name, "dashboard.sqlite3")
-        self.app = create_app(database_path)
+        self.database_path = os.path.join(self.temp_dir.name, "dashboard.sqlite3")
+        self.app = create_app(self.database_path)
         self.app.config["TESTING"] = True
         self.client = self.app.test_client()
 
@@ -19,14 +20,36 @@ class DashboardWebTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_dashboard_renders_local_year_month_and_forecast_views(self):
+        import_normalized_csv(
+            self.database_path,
+            "02.02.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "out_combined.csv",
+        )
         response = self.client.get("/?year=2026&month=2")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Spending overview", response.data)
         self.assertIn(b"February", response.data)
         self.assertIn(b"3 214,00", response.data)
-        self.assertIn(b"Monthly spending", response.data)
+        self.assertIn(b"Spending by category and priority", response.data)
+        self.assertIn(b"Essential", response.data)
+        self.assertIn(b"Cumulative savings", response.data)
+        self.assertIn(b"Monthly balance", response.data)
+        self.assertIn(b"Cumulative total", response.data)
+        self.assertIn(b"Dorotka", response.data)
+        self.assertIn(b"Szymon", response.data)
+        self.assertIn(b"Kredyt", response.data)
+        self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
+
+    def test_year_view_has_spending_and_projected_savings_charts(self):
+        response = self.client.get("/?year=2027")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Monthly spending", response.data)
+        self.assertIn(b"Cumulative savings", response.data)
+        self.assertIn(b"forecast-line", response.data)
+        self.assertIn(b"Forecast", response.data)
 
     def test_import_route_keeps_duplicate_rows_visible_in_dashboard(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"

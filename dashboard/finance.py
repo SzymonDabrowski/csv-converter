@@ -1,4 +1,5 @@
 import sqlite3
+import unicodedata
 from datetime import date
 from typing import Dict, List, NamedTuple, Optional, Sequence
 
@@ -32,6 +33,75 @@ class MonthDetails(NamedTuple):
 class YearSettings(NamedTuple):
     opening_balance_minor: int
     forecast_minor: int
+
+
+class SpendingMatrixRow(NamedTuple):
+    category: str
+    amounts_by_priority: Dict[str, int]
+    total_minor: int
+
+
+class SpendingMatrix(NamedTuple):
+    priorities: List[str]
+    rows: List[SpendingMatrixRow]
+    totals_by_priority: Dict[str, int]
+    total_minor: int
+
+
+PRIORITY_ORDER = (
+    "Essential",
+    "Have to have",
+    "Nice to have",
+    "Shouldn't have",
+)
+
+
+def build_spending_matrix(
+    transactions: Sequence[TransactionRow],
+) -> SpendingMatrix:
+    """Aggregate spending by category and priority, retaining row/column totals."""
+    priorities = list(PRIORITY_ORDER)
+    extra_priorities = sorted(
+        {
+            transaction.priority
+            for transaction in transactions
+            if transaction.priority not in PRIORITY_ORDER
+        },
+        key=str.casefold,
+    )
+    priorities.extend(extra_priorities)
+    totals: Dict[str, Dict[str, int]] = {}
+
+    for transaction in transactions:
+        category_totals = totals.setdefault(
+            transaction.category, {priority: 0 for priority in priorities}
+        )
+        category_totals[transaction.priority] += transaction.amount_minor
+
+    def category_sort_key(category: str) -> str:
+        normalized = category.replace("ł", "l").replace("Ł", "L")
+        return (
+            unicodedata.normalize("NFKD", normalized)
+            .encode("ascii", "ignore")
+            .decode("ascii")
+            .casefold()
+        )
+
+    rows = []
+    totals_by_priority = {priority: 0 for priority in priorities}
+    for category in sorted(totals, key=category_sort_key):
+        amounts = totals[category]
+        category_total = sum(amounts.values())
+        rows.append(SpendingMatrixRow(category, amounts, category_total))
+        for priority, amount in amounts.items():
+            totals_by_priority[priority] += amount
+
+    return SpendingMatrix(
+        priorities,
+        rows,
+        totals_by_priority,
+        sum(totals_by_priority.values()),
+    )
 
 
 def _read_budget_defaults(connection: sqlite3.Connection) -> sqlite3.Row:

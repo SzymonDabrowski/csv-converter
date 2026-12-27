@@ -77,15 +77,18 @@ different local database file or port:
 python dashboard_app.py --database "C:\Users\you\Finance\dashboard.sqlite3" --port 5050
 ```
 
-The dashboard offers year and month views, spending totals by category and
-priority, a monthly chart, and an editable budget. Enter two salary defaults
-and a mortgage; month-specific values can override them. Each year has an
-opening amount and monthly spending forecast. The initial forecast is 3,214 PLN
-per month; future months use the forecast unless you set a monthly override.
-Monthly balance is income minus mortgage minus spending, and the annual total
-adds each month's balance to the year's opening amount. Repeated transactions
-are imported rather than discarded and are marked as possible duplicates for
-review.
+The dashboard offers year and month views, a category-by-priority spending
+matrix, and spending charts. The month view stacks category spending by
+priority; the year view charts monthly spending and cumulative savings. A
+monthly balance table shows actual and forecast values, with forecast months
+marked separately. Enter two salary defaults and a mortgage; month-specific
+values can override them. The summary labels default to Dorotka, Szymon, and
+Kredyt. Each year has an opening amount and monthly spending forecast. The
+initial forecast is 3,214 PLN per month; future months use the forecast unless
+you set a monthly override. Monthly balance is income minus mortgage minus
+spending, and the annual total adds each month's balance to the year's opening
+amount. Repeated transactions are imported rather than discarded and are
+marked as possible duplicates for review.
 
 ### Tests
 

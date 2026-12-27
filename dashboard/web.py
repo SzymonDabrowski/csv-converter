@@ -14,6 +14,7 @@ from flask import (
 )
 
 from dashboard.finance import (
+    build_spending_matrix,
     calculate_year,
     get_effective_budget,
     get_year_settings,
@@ -42,6 +43,23 @@ MONTH_NAMES = (
     "November",
     "December",
 )
+CHART_COLORS = (
+    "#4778df",
+    "#e94b3c",
+    "#f3bd32",
+    "#2e9c57",
+    "#ff6d2d",
+    "#53b5c3",
+    "#b79bda",
+    "#e27d9a",
+    "#f19a38",
+    "#6fbf91",
+    "#40a6a6",
+    "#91a9d8",
+    "#bb7b42",
+)
+SALARY_LABELS = ("Dorotka", "Szymon")
+MORTGAGE_LABEL = "Kredyt"
 
 
 def _format_minor(value: int) -> str:
@@ -107,6 +125,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     app.jinja_env.globals["format_minor"] = _format_minor
     app.jinja_env.globals["format_input"] = _format_input
     app.jinja_env.globals["month_names"] = MONTH_NAMES
+    app.jinja_env.globals["chart_colors"] = CHART_COLORS
 
     @app.get("/")
     def index():
@@ -140,8 +159,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
         if month_details:
             transactions = month_details.transactions
-            category_totals = month_details.spending_by_category
-            priority_totals = month_details.spending_by_priority
             selected_spending = month_details.summary.spending_minor
             selected_forecast = month_details.summary.is_forecast
             selected_balance = month_details.summary.balance_minor
@@ -149,17 +166,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             selected_title = MONTH_NAMES[month - 1]
         else:
             transactions = year_transactions
-            category_totals: Dict[str, int] = {}
-            priority_totals: Dict[str, int] = {}
-            for transaction in year_transactions:
-                category_totals[transaction.category] = (
-                    category_totals.get(transaction.category, 0)
-                    + transaction.amount_minor
-                )
-                priority_totals[transaction.priority] = (
-                    priority_totals.get(transaction.priority, 0)
-                    + transaction.amount_minor
-                )
             selected_spending = sum(
                 details.summary.spending_minor for details in year_details
             )
@@ -173,6 +179,94 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         connection_defaults = _get_shared_defaults(database_path)
         year_settings = get_year_settings(database_path, year)
         override_values = _get_month_overrides(database_path, year, month)
+        spending_matrix = build_spending_matrix(transactions)
+        maximum_priority_spending = max(
+            (
+                sum(
+                    max(0, row.amounts_by_priority[priority])
+                    for row in spending_matrix.rows
+                )
+                for priority in spending_matrix.priorities
+            ),
+            default=0,
+        )
+        spending_chart = []
+        for priority in spending_matrix.priorities:
+            segments = []
+            for index, row in enumerate(spending_matrix.rows):
+                amount = row.amounts_by_priority[priority]
+                if amount <= 0:
+                    continue
+                segments.append(
+                    {
+                        "category": row.category,
+                        "amount": amount,
+                        "height": (
+                            amount * 100 / maximum_priority_spending
+                            if maximum_priority_spending
+                            else 0
+                        ),
+                        "color": CHART_COLORS[index % len(CHART_COLORS)],
+                    }
+                )
+            spending_chart.append(
+                {
+                    "priority": priority,
+                    "total": spending_matrix.totals_by_priority[priority],
+                    "segments": segments,
+                }
+            )
+
+        balance_values = [
+            details.summary.annual_total_minor for details in year_details
+        ]
+        minimum_balance = min([0] + balance_values)
+        maximum_balance = max([0] + balance_values)
+        if minimum_balance == maximum_balance:
+            maximum_balance += 1
+        plot_top = 18
+        plot_bottom = 188
+        plot_left = 42
+        plot_right = 758
+        plot_span = maximum_balance - minimum_balance
+        savings_points = []
+        for index, details in enumerate(year_details):
+            balance = details.summary.annual_total_minor
+            savings_points.append(
+                {
+                    "month": MONTH_NAMES[index][:3],
+                    "value": balance,
+                    "x": plot_left
+                    + (plot_right - plot_left) * index / (len(year_details) - 1),
+                    "y": plot_top
+                    + (maximum_balance - balance)
+                    * (plot_bottom - plot_top)
+                    / plot_span,
+                    "forecast": details.summary.is_forecast,
+                }
+            )
+        actual_points = [point for point in savings_points if not point["forecast"]]
+        forecast_points = [point for point in savings_points if point["forecast"]]
+        if actual_points and forecast_points:
+            forecast_points.insert(0, actual_points[-1])
+        zero_y = plot_top + maximum_balance * (plot_bottom - plot_top) / plot_span
+        actual_line = " ".join(
+            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in actual_points
+        )
+        forecast_line = " ".join(
+            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in forecast_points
+        )
+
+        if selected_budget:
+            summary_salary_one = selected_budget.salary_one_minor
+            summary_salary_two = selected_budget.salary_two_minor
+            summary_mortgage = selected_budget.mortgage_minor
+        else:
+            summary_salary_one = connection_defaults["salary_one_minor"]
+            summary_salary_two = connection_defaults["salary_two_minor"]
+            summary_mortgage = connection_defaults["mortgage_minor"]
+        summary_budget = summary_salary_one + summary_salary_two - summary_mortgage
+
         chart_maximum = max(
             (details.summary.spending_minor for details in year_details), default=0
         )
@@ -189,26 +283,25 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             }
             for details in year_details
         ]
-        category_scale = max(
-            (amount for _, amount in category_totals.items()), default=1
-        )
-        priority_scale = max(
-            (amount for _, amount in priority_totals.items()), default=1
-        )
         return render_template(
             "dashboard.html",
             year=year,
             month=month,
             available_years=available_years,
             transactions=transactions,
-            category_totals=sorted(
-                category_totals.items(), key=lambda item: (-item[1], item[0])
-            ),
-            priority_totals=sorted(
-                priority_totals.items(), key=lambda item: (-item[1], item[0])
-            ),
-            category_scale=category_scale,
-            priority_scale=priority_scale,
+            spending_matrix=spending_matrix,
+            spending_chart=spending_chart,
+            spending_chart_maximum=maximum_priority_spending,
+            savings_points=savings_points,
+            actual_line=actual_line,
+            forecast_line=forecast_line,
+            zero_y=zero_y,
+            summary_salary_one=summary_salary_one,
+            summary_salary_two=summary_salary_two,
+            summary_mortgage=summary_mortgage,
+            summary_budget=summary_budget,
+            salary_labels=SALARY_LABELS,
+            mortgage_label=MORTGAGE_LABEL,
             year_details=year_details,
             year_spending=selected_spending,
             year_balance=selected_balance,

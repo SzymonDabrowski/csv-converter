@@ -4,6 +4,7 @@ import unittest
 from datetime import date
 
 from dashboard.finance import (
+    build_spending_matrix,
     calculate_year,
     get_effective_budget,
     get_year_settings,
@@ -11,7 +12,7 @@ from dashboard.finance import (
     save_monthly_overrides,
     save_year_settings,
 )
-from dashboard.store import import_normalized_csv
+from dashboard.store import TransactionRow, import_normalized_csv
 
 
 class DashboardFinanceTests(unittest.TestCase):
@@ -58,6 +59,33 @@ class DashboardFinanceTests(unittest.TestCase):
         self.assertEqual(
             get_year_settings(self.database_path, 2026).forecast_minor, 321400
         )
+
+    def test_spending_matrix_totals_by_category_and_priority(self):
+        matrix = build_spending_matrix(
+            [
+                TransactionRow(
+                    "2026-01-05", "Jedzenie", "Essential", 1250, "Shop", False
+                ),
+                TransactionRow(
+                    "2026-01-06", "Jedzenie", "Have to have", 250, "Shop", False
+                ),
+                TransactionRow(
+                    "2026-01-07", "Transport", "Nice to have", 500, "Train", False
+                ),
+            ]
+        )
+
+        self.assertEqual(
+            matrix.priorities,
+            ["Essential", "Have to have", "Nice to have", "Shouldn't have"],
+        )
+        self.assertEqual(
+            [row.category for row in matrix.rows], ["Jedzenie", "Transport"]
+        )
+        self.assertEqual(matrix.rows[0].total_minor, 1500)
+        self.assertEqual(matrix.totals_by_priority["Essential"], 1250)
+        self.assertEqual(matrix.totals_by_priority["Have to have"], 250)
+        self.assertEqual(matrix.total_minor, 2000)
 
     def test_calculates_month_balance_and_running_annual_total(self):
         save_budget_defaults(

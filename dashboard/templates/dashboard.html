@@ -54,26 +54,39 @@
 
       <section class="cards" aria-label="Financial summary">
         <article class="card">
-          <span class="card-label">{{ "Forecast spending" if is_forecast else "Spending" }}</span>
-          <strong>{{ format_minor(year_spending) }}</strong>
-          {% if is_forecast %}<span class="subtle">Editable by year and month below</span>{% endif %}
+          <span class="card-label">{{ salary_labels[0] }}{{ " · monthly default" if not month else "" }}</span>
+          <strong>{{ format_minor(summary_salary_one) }}</strong>
         </article>
-        {% if selected_budget %}
-          <article class="card">
-            <span class="card-label">Monthly budget after mortgage</span>
-            <strong>{{ format_minor(selected_budget.salary_one_minor + selected_budget.salary_two_minor - selected_budget.mortgage_minor) }}</strong>
-          </article>
+        <article class="card">
+          <span class="card-label">{{ salary_labels[1] }}{{ " · monthly default" if not month else "" }}</span>
+          <strong>{{ format_minor(summary_salary_two) }}</strong>
+        </article>
+        <article class="card">
+          <span class="card-label">{{ mortgage_label }}{{ " · monthly default" if not month else "" }}</span>
+          <strong>{{ format_minor(summary_mortgage) }}</strong>
+        </article>
+        <article class="card">
+          <span class="card-label">Budget</span>
+          <strong>{{ format_minor(summary_budget) }}</strong>
+          <span class="subtle">Income after {{ mortgage_label|lower }}</span>
+        </article>
+        <article class="card">
+          <span class="card-label">{{ "Spending" if month else ("Forecast spending included" if is_forecast else "Year spending") }}</span>
+          <strong>{{ format_minor(year_spending) }}</strong>
+          {% if is_forecast %}<span class="subtle">Future-month forecasts are editable below</span>{% endif %}
+        </article>
+        {% if month %}
           <article class="card">
             <span class="card-label">Monthly balance</span>
             <strong>{{ format_minor(year_balance) }}</strong>
           </article>
           <article class="card">
-            <span class="card-label">Running annual total</span>
+            <span class="card-label">Cumulative savings · {{ selected_title }}</span>
             <strong>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</strong>
           </article>
         {% else %}
           <article class="card">
-            <span class="card-label">Year-end total</span>
+            <span class="card-label">Year-end cumulative savings</span>
             <strong>{{ format_minor(year_balance) }}</strong>
             <span class="subtle">Opening amount plus monthly balances</span>
           </article>
@@ -85,6 +98,7 @@
         {% endif %}
       </section>
 
+      {% if not month %}
       <section class="panel">
         <div class="section-heading">
           <div>
@@ -105,50 +119,108 @@
           {% endfor %}
         </div>
       </section>
+      {% endif %}
 
-      <div class="two-column">
-        <section class="panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Spending breakdown</p>
-              <h2>By category</h2>
-            </div>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">{{ selected_title }} · {{ year }}</p>
+            <h2>Spending by category and priority</h2>
           </div>
-          {% if category_totals %}
-            <ul class="breakdown">
-              {% for label, amount in category_totals %}
-                <li>
-                  <div class="breakdown-line"><span>{{ label }}</span><strong>{{ format_minor(amount) }}</strong></div>
-                  <span class="breakdown-track"><span style="width: {{ (amount * 100 / category_scale)|int }}%"></span></span>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="empty-state">No imported spending for this period yet.</p>
-          {% endif %}
-        </section>
+          <span class="subtle">{% if month %}Selected month{% else %}Actual imported transactions{% endif %}</span>
+        </div>
+        {% if spending_matrix.rows %}
+          <div class="spending-layout">
+            <div class="table-wrap">
+              <table class="matrix">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    {% for priority in spending_matrix.priorities %}<th class="numeric">{{ priority }}</th>{% endfor %}
+                    <th class="numeric">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in spending_matrix.rows %}
+                    <tr>
+                      <th scope="row"><span class="category-dot" style="background: {{ chart_colors[loop.index0 % chart_colors|length] }}"></span>{{ row.category }}</th>
+                      {% for priority in spending_matrix.priorities %}<td class="numeric">{{ format_minor(row.amounts_by_priority[priority]) if row.amounts_by_priority[priority] else "—" }}</td>{% endfor %}
+                      <td class="numeric">{{ format_minor(row.total_minor) }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Total</th>
+                    {% for priority in spending_matrix.priorities %}<td class="numeric">{{ format_minor(spending_matrix.totals_by_priority[priority]) }}</td>{% endfor %}
+                    <td class="numeric">{{ format_minor(spending_matrix.total_minor) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {% if month %}
+              <div class="priority-chart" role="img" aria-label="Spending by priority, stacked by category">
+                {% for group in spending_chart %}
+                  <div class="priority-column">
+                    <strong class="priority-total">{{ format_minor(group.total) }}</strong>
+                    <div class="stack-track">
+                      {% for segment in group.segments %}
+                        <span class="stack-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="height: {{ segment.height }}%; background: {{ segment.color }}"></span>
+                      {% endfor %}
+                    </div>
+                    <span class="priority-label">{{ group.priority }}</span>
+                  </div>
+                {% endfor %}
+              </div>
+              <div class="chart-legend">
+                {% for row in spending_matrix.rows %}
+                  <span><i style="background: {{ chart_colors[loop.index0 % chart_colors|length] }}"></i>{{ row.category }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="empty-state">No imported spending for this period yet.</p>
+        {% endif %}
+      </section>
 
-        <section class="panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Spending breakdown</p>
-              <h2>By priority</h2>
-            </div>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">{{ year }}</p>
+            <h2>Cumulative savings</h2>
           </div>
-          {% if priority_totals %}
-            <ul class="breakdown">
-              {% for label, amount in priority_totals %}
-                <li>
-                  <div class="breakdown-line"><span>{{ label }}</span><strong>{{ format_minor(amount) }}</strong></div>
-                  <span class="breakdown-track"><span style="width: {{ (amount * 100 / priority_scale)|int }}%"></span></span>
-                </li>
+          <span class="subtle">Dashed line shows editable forecasts</span>
+        </div>
+        <div class="balance-chart-wrap">
+          <svg class="balance-chart" viewBox="0 0 800 224" role="img" aria-label="Cumulative savings for {{ year }}">
+            <line x1="42" y1="{{ zero_y }}" x2="758" y2="{{ zero_y }}" class="zero-axis"></line>
+            {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
+            {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
+            {% for point in savings_points %}
+              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}">
+                <title>{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}</title>
+              </circle>
+              <text x="{{ point.x }}" y="211" text-anchor="middle" class="chart-label">{{ point.month }}</text>
+            {% endfor %}
+          </svg>
+        </div>
+        <div class="table-wrap">
+          <table class="monthly-savings">
+            <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th>Type</th></tr></thead>
+            <tbody>
+              {% for details in year_details %}
+                <tr {% if month == details.summary.month %}class="selected-month"{% endif %}>
+                  <th scope="row"><a href="{{ url_for('index', year=year, month=details.summary.month) }}">{{ month_names[details.summary.month - 1] }}</a></th>
+                  <td class="numeric">{{ format_minor(details.summary.balance_minor) }}</td>
+                  <td class="numeric">{{ format_minor(details.summary.annual_total_minor) }}</td>
+                  <td>{% if details.summary.is_forecast %}<span class="badge forecast">Forecast</span>{% else %}<span class="subtle">Actual</span>{% endif %}</td>
+                </tr>
               {% endfor %}
-            </ul>
-          {% else %}
-            <p class="empty-state">No imported spending for this period yet.</p>
-          {% endif %}
-        </section>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="panel">
         <div class="section-heading">
