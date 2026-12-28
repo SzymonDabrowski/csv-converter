@@ -102,6 +102,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'class="diverging-stack negative-stack"', response.data)
         self.assertIn(b'class="diverging-stack positive-stack"', response.data)
+        self.assertIn(b'style="--zero-position: 33.33%"', response.data)
         self.assertIn('title="Jedzenie: 10,00 zł"'.encode("utf-8"), response.data)
         self.assertIn('title="AGD: -4,00 zł"'.encode("utf-8"), response.data)
         self.assertIn(

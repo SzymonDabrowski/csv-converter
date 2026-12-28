@@ -262,12 +262,17 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                     ),
                 }
             )
-        maximum_chart_side = max(
-            (
-                max(group["positive_total"], group["negative_total"])
-                for group in priority_chart_data
-            ),
-            default=0,
+        maximum_negative = max(
+            (group["negative_total"] for group in priority_chart_data), default=0
+        )
+        maximum_positive = max(
+            (group["positive_total"] for group in priority_chart_data), default=0
+        )
+        maximum_chart_range = maximum_negative + maximum_positive
+        chart_zero_position = (
+            round(maximum_negative * 100 / maximum_chart_range, 2)
+            if maximum_chart_range
+            else 0
         )
         spending_chart = []
         for group in priority_chart_data:
@@ -282,13 +287,13 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                     "priority": group["priority"],
                     "total": group["total"],
                     "positive_width": (
-                        round(positive_total * 50 / maximum_chart_side, 2)
-                        if maximum_chart_side
+                        round(positive_total * 100 / maximum_chart_range, 2)
+                        if maximum_chart_range
                         else 0
                     ),
                     "negative_width": (
-                        round(negative_total * 50 / maximum_chart_side, 2)
-                        if maximum_chart_side
+                        round(negative_total * 100 / maximum_chart_range, 2)
+                        if maximum_chart_range
                         else 0
                     ),
                     "positive_segments": group["positive_segments"],
@@ -378,6 +383,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             has_negative_chart_values=has_negative_chart_values,
+            chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
             savings_points=savings_points,
             actual_line=actual_line,

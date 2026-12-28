@@ -301,7 +301,7 @@
               <div class="priority-chart" role="img" aria-label="Positive and negative category amounts by priority; totals show net spending">
                 <div class="priority-chart-axis" aria-hidden="true">
                   <span></span>
-                  <div class="priority-chart-axis-track">
+                  <div class="priority-chart-axis-track" style="--zero-position: {{ chart_zero_position }}%">
                     {% if has_negative_chart_values %}<span>Negative</span>{% else %}<span></span>{% endif %}
                     <span>0</span><span>Positive</span>
                   </div>
@@ -310,7 +310,7 @@
                 {% for group in spending_chart %}
                   <div class="priority-row">
                     <span class="priority-label">{{ group.priority }}</span>
-                    <div class="diverging-track">
+                    <div class="diverging-track" style="--zero-position: {{ chart_zero_position }}%">
                       {% if group.negative_segments %}
                         <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
                           {% for segment in group.negative_segments %}

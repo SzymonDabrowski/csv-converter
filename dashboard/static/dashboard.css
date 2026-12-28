@@ -402,20 +402,28 @@ h3 {
 }
 
 .priority-chart-axis-track {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  position: relative;
+  min-height: 1.1em;
+}
+
+.priority-chart-axis-track span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
 }
 
 .priority-chart-axis-track span:first-child {
+  right: calc(100% - var(--zero-position));
   text-align: right;
 }
 
 .priority-chart-axis-track span:nth-child(2) {
-  text-align: center;
+  left: var(--zero-position);
+  transform: translateX(-50%);
 }
 
 .priority-chart-axis-track span:last-child {
-  text-align: left;
+  left: var(--zero-position);
 }
 
 .chart-filter {
@@ -474,13 +482,13 @@ h3 {
 }
 
 .negative-stack {
-  right: 50%;
+  right: calc(100% - var(--zero-position));
   flex-direction: row-reverse;
   border-radius: 0.3rem 0 0 0.3rem;
 }
 
 .positive-stack {
-  left: 50%;
+  left: var(--zero-position);
   border-radius: 0 0.3rem 0.3rem 0;
 }
 
@@ -496,7 +504,8 @@ h3 {
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: calc(50% - 0.5px);
+  left: var(--zero-position);
+  transform: translateX(-0.5px);
   width: 1px;
   background: #52635a;
 }
