@@ -11,16 +11,11 @@
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
       <form class="period-picker" method="get" action="{{ url_for('index') }}">
-        <label>
-          Year
           <select name="year">
             {% for option in available_years %}
               <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
             {% endfor %}
           </select>
-        </label>
-        <label>
-          View
           <select name="month">
             <option value="" {% if not month %}selected{% endif %}>Full year</option>
             <optgroup label="Months">
@@ -29,7 +24,6 @@
               {% endfor %}
             </optgroup>
           </select>
-        </label>
         <button type="submit">Show</button>
         <div class="nav-import-action">
           <button class="secondary-button nav-import-button" id="open-import-dialog" type="button">
