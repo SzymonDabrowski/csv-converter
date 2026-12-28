@@ -126,6 +126,22 @@ function updateBulkFieldHighlight(field) {
   return missing;
 }
 
+function highlightMissingReviewFields(row) {
+  return Array.from(row.querySelectorAll(".classify-form select")).filter(
+    updateBulkFieldHighlight,
+  );
+}
+
+function focusReviewField(field) {
+  field.focus();
+  field.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth",
+    block: "center",
+  });
+}
+
 function clearBulkFieldHighlights(row) {
   row
     .querySelectorAll(".classify-form select.bulk-review-missing")
@@ -148,7 +164,7 @@ async function submitBulkAmbiguousReview(button) {
   }));
 
   if (action === "classify") {
-    const missingFields = [];
+    const missingFields = selectedRows.flatMap(highlightMissingReviewFields);
     decisions = selectedRows.map((row) => {
       const categoryField = row.querySelector(
         ".classify-form [name='category']",
@@ -156,12 +172,6 @@ async function submitBulkAmbiguousReview(button) {
       const priorityField = row.querySelector(
         ".classify-form [name='priority']",
       );
-      if (updateBulkFieldHighlight(categoryField)) {
-        missingFields.push(categoryField);
-      }
-      if (updateBulkFieldHighlight(priorityField)) {
-        missingFields.push(priorityField);
-      }
       return {
         id: row.querySelector(".ambiguous-select").value,
         category: categoryField.value,
@@ -173,13 +183,7 @@ async function submitBulkAmbiguousReview(button) {
     );
     incompleteCount = decisions.length - readyDecisions.length;
     if (missingFields.length) {
-      missingFields[0].focus();
-      missingFields[0].scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-        block: "center",
-      });
+      focusReviewField(missingFields[0]);
     }
     if (readyDecisions.length === 0) {
       showBulkReviewFeedback(
@@ -310,6 +314,15 @@ document.addEventListener("change", (event) => {
   }
   if (event.target.matches(".classify-form select")) {
     updateBulkFieldHighlight(event.target);
+    const form = event.target.closest(".classify-form");
+    const missingFields = Array.from(
+      form.querySelectorAll("select"),
+    ).filter((field) => !field.value);
+    if (missingFields.length === 0) {
+      const feedback = form.querySelector(".review-error");
+      feedback.hidden = true;
+      feedback.textContent = "";
+    }
   }
   if (event.target.matches(".ambiguous-select") && !event.target.checked) {
     clearBulkFieldHighlights(event.target.closest("tr"));
@@ -323,6 +336,26 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("click", async (event) => {
+  const classifyButton = event.target.closest(
+    "form.classify-form button[type='submit']",
+  );
+  if (classifyButton) {
+    const form = classifyButton.closest(".classify-form");
+    const missingFields = highlightMissingReviewFields(form.closest("tr"));
+    const feedback = form.querySelector(".review-error");
+    if (missingFields.length) {
+      event.preventDefault();
+      feedback.textContent =
+        "Choose both a category and priority before adding this transaction.";
+      feedback.hidden = false;
+      focusReviewField(missingFields[0]);
+      return;
+    }
+    feedback.hidden = true;
+    feedback.textContent = "";
+    return;
+  }
+
   const button = event.target.closest("[data-bulk-action]");
   if (!button) {
     return;
