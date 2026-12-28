@@ -225,41 +225,74 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 for row in spending_matrix.rows
             ]
         )
-        maximum_priority_spending = max(
+        priority_chart_data = []
+        for priority in spending_matrix.priorities:
+            positive_segments = []
+            negative_segments = []
+            for category in chart_category_data:
+                row = matrix_rows.get(category["category"])
+                amount = row.amounts_by_priority[priority] if row else 0
+                if amount > 0:
+                    positive_segments.append(
+                        {
+                            "category": category["category"],
+                            "amount": amount,
+                            "color": category["color"],
+                        }
+                    )
+                elif amount < 0:
+                    negative_segments.append(
+                        {
+                            "category": category["category"],
+                            "amount": amount,
+                            "color": category["color"],
+                        }
+                    )
+            priority_chart_data.append(
+                {
+                    "priority": priority,
+                    "total": spending_matrix.totals_by_priority[priority],
+                    "positive_segments": positive_segments,
+                    "negative_segments": negative_segments,
+                    "positive_total": sum(
+                        segment["amount"] for segment in positive_segments
+                    ),
+                    "negative_total": sum(
+                        -segment["amount"] for segment in negative_segments
+                    ),
+                }
+            )
+        maximum_chart_side = max(
             (
-                sum(
-                    max(0, row.amounts_by_priority[priority])
-                    for row in spending_matrix.rows
-                )
-                for priority in spending_matrix.priorities
+                max(group["positive_total"], group["negative_total"])
+                for group in priority_chart_data
             ),
             default=0,
         )
         spending_chart = []
-        for priority in spending_matrix.priorities:
-            segments = []
-            for category in chart_category_data:
-                row = matrix_rows.get(category["category"])
-                amount = row.amounts_by_priority[priority] if row else 0
-                if amount <= 0:
-                    continue
-                segments.append(
-                    {
-                        "category": category["category"],
-                        "amount": amount,
-                        "height": (
-                            amount * 100 / maximum_priority_spending
-                            if maximum_priority_spending
-                            else 0
-                        ),
-                        "color": category["color"],
-                    }
-                )
+        for group in priority_chart_data:
+            positive_total = group["positive_total"]
+            negative_total = group["negative_total"]
+            for segment in group["positive_segments"]:
+                segment["width"] = round(segment["amount"] * 100 / positive_total, 2)
+            for segment in group["negative_segments"]:
+                segment["width"] = round(-segment["amount"] * 100 / negative_total, 2)
             spending_chart.append(
                 {
-                    "priority": priority,
-                    "total": spending_matrix.totals_by_priority[priority],
-                    "segments": segments,
+                    "priority": group["priority"],
+                    "total": group["total"],
+                    "positive_width": (
+                        round(positive_total * 50 / maximum_chart_side, 2)
+                        if maximum_chart_side
+                        else 0
+                    ),
+                    "negative_width": (
+                        round(negative_total * 50 / maximum_chart_side, 2)
+                        if maximum_chart_side
+                        else 0
+                    ),
+                    "positive_segments": group["positive_segments"],
+                    "negative_segments": group["negative_segments"],
                 }
             )
 
@@ -342,7 +375,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             chart_categories=chart_category_data,
-            spending_chart_maximum=maximum_priority_spending,
             savings_points=savings_points,
             actual_line=actual_line,
             forecast_line=forecast_line,

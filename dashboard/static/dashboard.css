@@ -376,16 +376,42 @@ h3 {
 
 .priority-chart {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
-  align-items: end;
-  min-height: 235px;
-  padding: 0.6rem 0.25rem 0;
-  border-bottom: 1px solid #cbd7ce;
+  gap: 0.65rem;
+  padding: 0.5rem 0.1rem;
 }
 
 .priority-chart-panel {
   min-width: 0;
+}
+
+.priority-chart-axis,
+.priority-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 0.9fr) minmax(0, 3fr) minmax(6.5rem, 0.9fr);
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.priority-chart-axis {
+  color: #718078;
+  font-size: var(--font-size-compact);
+}
+
+.priority-chart-axis-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.priority-chart-axis-track span:first-child {
+  text-align: right;
+}
+
+.priority-chart-axis-track span:nth-child(2) {
+  text-align: center;
+}
+
+.priority-chart-axis-track span:last-child {
+  text-align: left;
 }
 
 .chart-filter {
@@ -403,15 +429,6 @@ h3 {
   accent-color: #1e6b49;
 }
 
-.priority-column {
-  display: grid;
-  grid-template-rows: 1.2rem 170px auto;
-  justify-items: center;
-  gap: 0.3rem;
-  min-width: 0;
-  text-align: center;
-}
-
 .priority-total {
   overflow: hidden;
   max-width: 100%;
@@ -420,33 +437,64 @@ h3 {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
 }
 
-.stack-track {
-  display: flex;
-  flex-direction: column-reverse;
-  align-self: end;
-  width: min(70%, 48px);
-  height: 170px;
-  border-radius: 0.28rem 0.28rem 0 0;
-  background: #f0f3f0;
-}
-
-.stack-segment {
-  display: block;
-  flex: 0 0 auto;
-  width: 100%;
-  min-height: 1px;
-}
-
-.stack-segment:first-child {
-  border-radius: 0.25rem 0.25rem 0 0;
+.priority-row {
+  min-height: 1.8rem;
 }
 
 .priority-label {
+  overflow: hidden;
   color: #52635a;
-  font-size: var(--font-size-compact);
-  line-height: 1.2;
+  font-size: var(--font-size-small);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diverging-track {
+  position: relative;
+  height: 1.55rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background: #f0f3f0;
+}
+
+.diverging-stack {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.negative-stack {
+  right: 50%;
+  flex-direction: row-reverse;
+  border-radius: 0.3rem 0 0 0.3rem;
+}
+
+.positive-stack {
+  left: 50%;
+  border-radius: 0 0.3rem 0.3rem 0;
+}
+
+.diverging-segment {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 1px;
+  height: 100%;
+}
+
+.diverging-zero {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background: #52635a;
 }
 
 .chart-legend {
@@ -804,6 +852,32 @@ footer {
 
   .spending-layout {
     grid-template-columns: 1fr;
+  }
+
+  .priority-chart-axis {
+    grid-template-columns: 1fr;
+  }
+
+  .priority-chart-axis > span {
+    display: none;
+  }
+
+  .priority-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.3rem 0.6rem;
+  }
+
+  .priority-label {
+    text-align: left;
+  }
+
+  .priority-total {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .diverging-track {
+    grid-column: 1 / -1;
   }
 
   .year-chart {

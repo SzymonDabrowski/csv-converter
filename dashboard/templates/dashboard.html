@@ -298,16 +298,29 @@
                 <input id="show-empty-categories" type="checkbox">
                 Show categories with no transactions
               </label>
-              <div class="priority-chart" role="img" aria-label="Spending by priority, stacked by category">
+              <div class="priority-chart" role="img" aria-label="Positive and negative category amounts by priority; totals show net spending">
+                <div class="priority-chart-axis" aria-hidden="true">
+                  <span></span>
+                  <div class="priority-chart-axis-track"><span>Negative</span><span>0</span><span>Positive</span></div>
+                  <span>Net</span>
+                </div>
                 {% for group in spending_chart %}
-                  <div class="priority-column">
-                    <strong class="priority-total">{{ format_minor(group.total) }}</strong>
-                    <div class="stack-track">
-                      {% for segment in group.segments %}
-                        <span class="stack-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="height: {{ segment.height }}%; background: {{ segment.color }}"></span>
-                      {% endfor %}
-                    </div>
+                  <div class="priority-row">
                     <span class="priority-label">{{ group.priority }}</span>
+                    <div class="diverging-track">
+                      <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
+                        {% for segment in group.negative_segments %}
+                          <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                        {% endfor %}
+                      </div>
+                      <span class="diverging-zero" aria-hidden="true"></span>
+                      <div class="diverging-stack positive-stack" style="width: {{ group.positive_width }}%">
+                        {% for segment in group.positive_segments %}
+                          <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    <strong class="priority-total">{{ format_minor(group.total) }}</strong>
                   </div>
                 {% endfor %}
               </div>

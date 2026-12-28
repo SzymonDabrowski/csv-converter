@@ -85,6 +85,30 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b">Jedzenie</span>", response.data)
         self.assertIn(b">Pies</span>", response.data)
 
+    def test_month_chart_shows_positive_and_negative_category_amounts(self):
+        import_normalized_csv(
+            self.database_path,
+            "03.03.2026\tJedzenie\tEssential\t10,00\tGroceries\n"
+            "04.03.2026\tAGD\tEssential\t-4,00\tRefund\n"
+            "05.03.2026\tTransport\tNice to have\t2,00\tBus\n"
+            "06.03.2026\tAGD\tNice to have\t-5,00\tRefund\n",
+            "signed-transactions.csv",
+        )
+
+        response = self.client.get("/?year=2026&month=3")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'class="diverging-stack negative-stack"', response.data)
+        self.assertIn(b'class="diverging-stack positive-stack"', response.data)
+        self.assertIn('title="Jedzenie: 10,00 zł"'.encode("utf-8"), response.data)
+        self.assertIn('title="AGD: -4,00 zł"'.encode("utf-8"), response.data)
+        self.assertIn(
+            'class="priority-total">6,00 zł</strong>'.encode("utf-8"), response.data
+        )
+        self.assertIn(
+            'class="priority-total">-3,00 zł</strong>'.encode("utf-8"), response.data
+        )
+
     def test_year_view_has_spending_and_projected_savings_charts(self):
         response = self.client.get("/?year=2027")
 
