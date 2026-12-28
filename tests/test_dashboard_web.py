@@ -2,9 +2,16 @@ import io
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from dashboard.finance import get_effective_budget
-from dashboard.store import import_normalized_csv
+from dashboard.store import (
+    ConverterImportSummary,
+    import_converter_outputs,
+    import_normalized_csv,
+    list_pending_ambiguous,
+    list_transactions,
+)
 from dashboard.web import create_app
 
 
@@ -52,34 +59,95 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Forecast", response.data)
 
     def test_import_route_keeps_duplicate_rows_visible_in_dashboard(self):
-        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        with patch(
+            "dashboard.web.import_original_files",
+            return_value=ConverterImportSummary(1, 1, 0, 0),
+        ) as import_files:
+            response = self.client.post(
+                "/import",
+                data={
+                    "files": [
+                        (io.BytesIO(b"original bank csv"), "bank-one.csv"),
+                        (io.BytesIO(b"second source csv"), "bank-two.csv"),
+                    ]
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 302)
+        import_files.assert_called_once_with(
+            self.database_path,
+            [
+                ("bank-one.csv", b"original bank csv"),
+                ("bank-two.csv", b"second source csv"),
+            ],
+        )
+        dashboard = self.client.get("/")
+        self.assertIn(b"possible duplicate", dashboard.data.lower())
+
+    def test_ambiguous_rows_wait_for_a_dashboard_decision(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tUnknown merchant\n",
+            "",
+            ["bank.csv"],
+        )
+
+        dashboard = self.client.get("/?year=2026&month=11")
+
+        self.assertIn(b"Ambiguous transactions", dashboard.data)
+        self.assertIn(b"Unknown merchant", dashboard.data)
+        self.assertIn(b"Choose category", dashboard.data)
+        self.assertIn(b"Choose priority", dashboard.data)
+        self.assertIn(b"Add transaction", dashboard.data)
+        self.assertIn(b"Ignore", dashboard.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_ambiguous_review_action_classifies_and_ignores_rows(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tTo classify\n"
+            "21.11.2026\tAmbiguous\t=\t5,00\tTo ignore\n",
+            "",
+            ["bank.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+
+        classified = self.client.post(
+            "/ambiguous/{}".format(pending[0].id),
+            data={
+                "action": "classify",
+                "category": "Jedzenie",
+                "priority": "Essential",
+                "year": "2026",
+                "month": "11",
+            },
+        )
+        ignored = self.client.post(
+            "/ambiguous/{}".format(pending[1].id),
+            data={"action": "ignore", "year": "2026", "month": "11"},
+        )
+
+        self.assertEqual(classified.status_code, 302)
+        self.assertEqual(ignored.status_code, 302)
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
+        transactions = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(transactions), 1)
+        self.assertEqual(transactions[0].category, "Jedzenie")
+        self.assertEqual(transactions[0].description, "To classify")
+
+    def test_invalid_original_upload_shows_error_without_converter_run(self):
         response = self.client.post(
             "/import",
-            data={"file": (io.BytesIO((row + row).encode("utf-8")), "out.csv")},
+            data={"files": (io.BytesIO(b"not csv"), "invalid.txt")},
             content_type="multipart/form-data",
         )
 
         self.assertEqual(response.status_code, 302)
-        dashboard = self.client.get("/?year=2026&month=11")
-        self.assertEqual(dashboard.status_code, 200)
-        self.assertIn(b"Possible duplicate", dashboard.data)
-        self.assertIn(b"14,70", dashboard.data)
-
-    def test_invalid_import_shows_error_without_storing_partial_rows(self):
-        content = (
-            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
-            "bad-date\tTransport\tEssential\t8,00\tTrain\n"
-        )
-        response = self.client.post(
-            "/import",
-            data={"file": (io.BytesIO(content.encode("utf-8")), "invalid.csv")},
-            content_type="multipart/form-data",
-        )
-
-        self.assertEqual(response.status_code, 302)
-        dashboard = self.client.get("/?year=2026&month=11")
-        self.assertIn(b"Invalid date", dashboard.data)
-        self.assertIn(b"0 row(s)", dashboard.data)
+        dashboard = self.client.get("/")
+        self.assertIn(b"Only original .csv bank exports", dashboard.data)
 
     def test_budget_forms_save_defaults_year_settings_and_overrides(self):
         defaults_response = self.client.post(

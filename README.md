@@ -68,7 +68,12 @@ the project dependencies and start it locally:
 python dashboard_app.py
 ```
 
-Open `http://127.0.0.1:5000`, then import `out_combined.csv` in the dashboard.
+Open `http://127.0.0.1:5000`, then select one or more original bank CSV exports.
+The dashboard stages only those files in a temporary directory, runs
+`run.bat`, imports regular rows from `out_combined.csv`, excludes rows from
+`out_combined_ignored.csv`, and queues rows from `out_combined_ambiguous.csv`
+for your review. Pending ambiguous rows do not affect spending totals. Assign a
+category and priority to add one as a transaction, or explicitly ignore it.
 Transactions and budget settings are stored in the local
 `bank_dashboard.sqlite3` file. The database is ignored by Git. To use a
 different local database file or port:
@@ -88,7 +93,9 @@ initial forecast is 3,214 PLN per month; future months use the forecast unless
 you set a monthly override. Monthly balance is income minus mortgage minus
 spending, and the annual total adds each month's balance to the year's opening
 amount. Repeated transactions are imported rather than discarded and are
-marked as possible duplicates for review.
+marked as possible duplicates for review. The dashboard's `run.bat`
+explicit-file mode processes only the files selected for that import and writes
+the converter outputs into its temporary workspace.
 
 ### Tests
 

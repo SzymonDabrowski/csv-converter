@@ -74,6 +74,16 @@ button:hover {
   background: #16583b;
 }
 
+.secondary-button {
+  border-color: #cbd7ce;
+  background: #fff;
+  color: #52635a;
+}
+
+.secondary-button:hover {
+  background: #f3f6f3;
+}
+
 main {
   width: min(1180px, calc(100% - 2.5rem));
   margin: 2rem auto 3rem;
@@ -386,6 +396,44 @@ h3 {
 
 .selected-month {
   background: #edf6f0;
+}
+
+.review-table {
+  min-width: 860px;
+}
+
+.review-actions,
+.classify-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.review-actions select {
+  max-width: 145px;
+}
+
+.review-actions button {
+  min-height: 2rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.source-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: #718078;
+  font-size: 0.74rem;
+}
+
+.sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .breakdown {

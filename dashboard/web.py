@@ -22,11 +22,15 @@ from dashboard.finance import (
     save_monthly_overrides,
     save_year_settings,
 )
+from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
-    import_normalized_csv,
+    list_pending_ambiguous,
     list_transaction_years,
+    list_review_categories,
+    list_review_priorities,
     list_transactions,
     parse_amount,
+    resolve_ambiguous,
 )
 
 MONTH_NAMES = (
@@ -155,6 +159,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         database_path = app.config["DATABASE_PATH"]
         year_details = calculate_year(database_path, year)
         year_transactions = list_transactions(database_path, year)
+        pending_ambiguous = list_pending_ambiguous(database_path)
         month_details = year_details[month - 1] if month else None
 
         if month_details:
@@ -289,6 +294,9 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             month=month,
             available_years=available_years,
             transactions=transactions,
+            pending_ambiguous=pending_ambiguous,
+            review_categories=list_review_categories(database_path),
+            review_priorities=list_review_priorities(),
             spending_matrix=spending_matrix,
             spending_chart=spending_chart,
             spending_chart_maximum=maximum_priority_spending,
@@ -315,28 +323,56 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         )
 
     @app.post("/import")
-    def import_csv():
-        uploaded_file = request.files.get("file")
-        if not uploaded_file or not uploaded_file.filename:
-            flash("Choose the converter's normalized output CSV first.", "error")
+    def import_original_csv():
+        uploaded_files = [
+            item for item in request.files.getlist("files") if item and item.filename
+        ]
+        if not uploaded_files:
+            flash("Choose at least one original bank CSV export.", "error")
             return redirect(url_for("index"))
         try:
-            content = uploaded_file.stream.read().decode("utf-8-sig")
-            result = import_normalized_csv(
-                app.config["DATABASE_PATH"], content, uploaded_file.filename
-            )
-        except (UnicodeDecodeError, ValueError) as error:
+            source_files = [
+                (item.filename, item.stream.read()) for item in uploaded_files
+            ]
+            result = import_original_files(app.config["DATABASE_PATH"], source_files)
+        except (OriginalImportError, ValueError) as error:
             flash(str(error), "error")
             return redirect(url_for("index"))
 
         flash(
-            "Imported {} transaction(s). {} duplicate candidate(s) remain visible "
-            "for review.".format(
-                result.imported_count, result.duplicate_candidate_count
+            "Processed {} original file(s): imported {} transaction(s), queued "
+            "{} ambiguous row(s), excluded {} ignored row(s), and flagged {} "
+            "possible duplicate(s).".format(
+                len(source_files),
+                result.imported_count,
+                result.pending_ambiguous_count,
+                result.ignored_count,
+                result.duplicate_candidate_count,
             ),
             "success",
         )
         return redirect(url_for("index"))
+
+    @app.post("/ambiguous/<ambiguous_id>")
+    def review_ambiguous(ambiguous_id: str):
+        action = request.form.get("action", "")
+        try:
+            resolved = resolve_ambiguous(
+                app.config["DATABASE_PATH"],
+                ambiguous_id,
+                action,
+                request.form.get("category"),
+                request.form.get("priority"),
+            )
+            if not resolved:
+                flash("This ambiguous transaction was already reviewed.", "error")
+            elif action == "ignore":
+                flash("Ambiguous transaction marked ignored.", "success")
+            else:
+                flash("Ambiguous transaction classified and added.", "success")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
 
     @app.post("/budget/defaults")
     def update_defaults():

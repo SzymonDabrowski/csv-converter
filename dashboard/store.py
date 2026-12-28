@@ -3,11 +3,14 @@ import hashlib
 import io
 import os
 import sqlite3
+import uuid
 from collections import Counter
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+from category import Category
+from priority import Priority
 from utils.config import OUTPUT_DATE_FORMAT
 
 SCHEMA = """
@@ -27,6 +30,23 @@ CREATE INDEX IF NOT EXISTS transactions_date_idx
     ON transactions(transaction_date);
 CREATE INDEX IF NOT EXISTS transactions_fingerprint_idx
     ON transactions(fingerprint);
+
+CREATE TABLE IF NOT EXISTS ambiguous_transactions (
+    id TEXT PRIMARY KEY,
+    transaction_date TEXT NOT NULL,
+    provisional_category TEXT NOT NULL,
+    provisional_priority TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL,
+    description TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'classified', 'ignored')),
+    resolved_category TEXT,
+    resolved_priority TEXT,
+    imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ambiguous_status_date_idx
+    ON ambiguous_transactions(status, transaction_date);
 
 CREATE TABLE IF NOT EXISTS budget_defaults (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -59,6 +79,23 @@ _NORMALIZED_DATE_FORMAT = "%Y-%m-%d"
 class ImportSummary(NamedTuple):
     imported_count: int
     duplicate_candidate_count: int
+
+
+class ConverterImportSummary(NamedTuple):
+    imported_count: int
+    duplicate_candidate_count: int
+    pending_ambiguous_count: int
+    ignored_count: int
+
+
+class AmbiguousRow(NamedTuple):
+    id: str
+    transaction_date: str
+    provisional_category: str
+    provisional_priority: str
+    amount_minor: int
+    description: str
+    source_file: str
 
 
 class TransactionRow(NamedTuple):
@@ -102,7 +139,28 @@ def parse_amount(value: str) -> int:
     return int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def _parse_rows(content: str) -> List[Tuple[str, str, str, int, str, str]]:
+def _fingerprint(
+    transaction_date: str,
+    category: str,
+    priority: str,
+    amount_minor: int,
+    description: str,
+) -> str:
+    fingerprint_source = "\0".join(
+        (
+            transaction_date,
+            category,
+            priority,
+            str(amount_minor),
+            description,
+        )
+    )
+    return hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
+
+
+def _parse_rows(
+    content: str, allow_empty: bool = False
+) -> List[Tuple[str, str, str, int, str, str]]:
     reader = csv.reader(io.StringIO(content), delimiter="\t")
     parsed_rows = []
     for line_number, row in enumerate(reader, start=1):
@@ -127,16 +185,9 @@ def _parse_rows(content: str) -> List[Tuple[str, str, str, int, str, str]]:
             " ".join(value.split()) for value in (row[1], row[2], row[4])
         )
         amount_minor = parse_amount(row[3])
-        fingerprint_source = "\0".join(
-            (
-                transaction_date,
-                category,
-                priority,
-                str(amount_minor),
-                description,
-            )
+        fingerprint = _fingerprint(
+            transaction_date, category, priority, amount_minor, description
         )
-        fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()
         parsed_rows.append(
             (
                 transaction_date,
@@ -147,9 +198,117 @@ def _parse_rows(content: str) -> List[Tuple[str, str, str, int, str, str]]:
                 fingerprint,
             )
         )
-    if not parsed_rows:
+    if not parsed_rows and not allow_empty:
         raise ValueError("The normalized CSV has no transaction rows.")
     return parsed_rows
+
+
+def _parse_ambiguous_rows(
+    content: str, source_name: str
+) -> List[Tuple[str, str, str, int, str, str]]:
+    reader = csv.reader(io.StringIO(content), delimiter="\t")
+    parsed_rows = []
+    for line_number, row in enumerate(reader, start=1):
+        if not row:
+            continue
+        if len(row) != 5:
+            raise ValueError(
+                "Expected five tab-separated columns in ambiguous output on "
+                "line {}; found {}.".format(line_number, len(row))
+            )
+        try:
+            transaction_date = datetime.strptime(
+                row[0].strip(), OUTPUT_DATE_FORMAT
+            ).strftime(_NORMALIZED_DATE_FORMAT)
+        except ValueError as error:
+            raise ValueError(
+                "Invalid date in ambiguous output on line {}: {!r}.".format(
+                    line_number, row[0]
+                )
+            ) from error
+        category, priority, description = (
+            " ".join(value.split()) for value in (row[1], row[2], row[4])
+        )
+        parsed_rows.append(
+            (
+                transaction_date,
+                category,
+                priority,
+                parse_amount(row[3]),
+                description,
+                os.path.basename(source_name),
+            )
+        )
+    return parsed_rows
+
+
+def _count_output_rows(content: str, output_name: str) -> int:
+    count = 0
+    for line_number, row in enumerate(
+        csv.reader(io.StringIO(content), delimiter="\t"), start=1
+    ):
+        if not row:
+            continue
+        if len(row) != 5:
+            raise ValueError(
+                "Expected five tab-separated columns in {} on line {}; found {}.".format(
+                    output_name, line_number, len(row)
+                )
+            )
+        count += 1
+    return count
+
+
+def _import_regular_rows(
+    connection: sqlite3.Connection,
+    parsed_rows: Sequence[Tuple[str, str, str, int, str, str]],
+    source_name: str,
+) -> Tuple[int, int]:
+    fingerprints = [row[5] for row in parsed_rows]
+    batch_counts = Counter(fingerprints)
+    existing_counts: Dict[str, int] = {}
+    for fingerprint in batch_counts:
+        record = connection.execute(
+            "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+            (fingerprint,),
+        ).fetchone()
+        existing_counts[fingerprint] = record["count"]
+
+    existing_fingerprints = [
+        fingerprint for fingerprint, count in existing_counts.items() if count
+    ]
+    if existing_fingerprints:
+        placeholders = ",".join("?" for _ in existing_fingerprints)
+        connection.execute(
+            "UPDATE transactions SET duplicate_candidate = 1 "
+            "WHERE fingerprint IN ({})".format(placeholders),
+            existing_fingerprints,
+        )
+
+    candidate_count = 0
+    for row in parsed_rows:
+        transaction_date, category, priority, amount, description, fingerprint = row
+        is_candidate = existing_counts[fingerprint] > 0 or batch_counts[fingerprint] > 1
+        candidate_count += int(is_candidate)
+        connection.execute(
+            """
+            INSERT INTO transactions (
+                transaction_date, category, priority, amount_minor,
+                description, fingerprint, duplicate_candidate, source_file
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                transaction_date,
+                category,
+                priority,
+                amount,
+                description,
+                fingerprint,
+                int(is_candidate),
+                source_name,
+            ),
+        )
+    return len(parsed_rows), candidate_count
 
 
 def import_normalized_csv(
@@ -157,63 +316,199 @@ def import_normalized_csv(
 ) -> ImportSummary:
     """Import a tab-separated converter output without silently deduplicating."""
     parsed_rows = _parse_rows(content)
-    fingerprints = [row[5] for row in parsed_rows]
-    batch_counts = Counter(fingerprints)
     connection = connect(database_path)
     try:
         with connection:
-            existing_counts: Dict[str, int] = {}
-            for fingerprint in batch_counts:
-                record = connection.execute(
-                    "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-                    (fingerprint,),
-                ).fetchone()
-                existing_counts[fingerprint] = record["count"]
+            imported_count, candidate_count = _import_regular_rows(
+                connection, parsed_rows, os.path.basename(source_name)
+            )
+        return ImportSummary(imported_count, candidate_count)
+    finally:
+        connection.close()
 
-            existing_fingerprints = [
-                fingerprint for fingerprint, count in existing_counts.items() if count
-            ]
-            if existing_fingerprints:
-                placeholders = ",".join("?" for _ in existing_fingerprints)
-                connection.execute(
-                    "UPDATE transactions SET duplicate_candidate = 1 "
-                    "WHERE fingerprint IN ({})".format(placeholders),
-                    existing_fingerprints,
-                )
 
-            candidate_count = 0
-            for row in parsed_rows:
-                (
-                    transaction_date,
-                    category,
-                    priority,
-                    amount,
-                    description,
-                    fingerprint,
-                ) = row
-                is_candidate = (
-                    existing_counts[fingerprint] > 0 or batch_counts[fingerprint] > 1
-                )
-                candidate_count += int(is_candidate)
+def import_converter_outputs(
+    database_path: str,
+    combined_content: str,
+    ambiguous_content: str,
+    ignored_content: str,
+    source_names: Sequence[str],
+) -> ConverterImportSummary:
+    """Import regular rows, queue ambiguous rows, and omit ignored rows."""
+    source_name = ", ".join(os.path.basename(name) for name in source_names)
+    regular_rows = _parse_rows(combined_content, allow_empty=True)
+    ambiguous_rows = _parse_ambiguous_rows(ambiguous_content, source_name)
+    ignored_count = _count_output_rows(ignored_content, "ignored output")
+    if not regular_rows and not ambiguous_rows and not ignored_count:
+        raise ValueError("The converter did not produce any transaction rows.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            imported_count, duplicate_count = _import_regular_rows(
+                connection, regular_rows, source_name
+            )
+            for (
+                transaction_date,
+                category,
+                priority,
+                amount,
+                description,
+                source,
+            ) in ambiguous_rows:
                 connection.execute(
                     """
-                    INSERT INTO transactions (
-                        transaction_date, category, priority, amount_minor,
-                        description, fingerprint, duplicate_candidate, source_file
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO ambiguous_transactions (
+                        id, transaction_date, provisional_category,
+                        provisional_priority, amount_minor, description, source_file
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
+                        uuid.uuid4().hex,
                         transaction_date,
                         category,
                         priority,
                         amount,
                         description,
-                        fingerprint,
-                        int(is_candidate),
-                        os.path.basename(source_name),
+                        source,
                     ),
                 )
-        return ImportSummary(len(parsed_rows), candidate_count)
+        return ConverterImportSummary(
+            imported_count, duplicate_count, len(ambiguous_rows), ignored_count
+        )
+    finally:
+        connection.close()
+
+
+def list_pending_ambiguous(database_path: str) -> List[AmbiguousRow]:
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, transaction_date, provisional_category,
+                   provisional_priority, amount_minor, description, source_file
+            FROM ambiguous_transactions
+            WHERE status = 'pending'
+            ORDER BY transaction_date, imported_at, id
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+    return [AmbiguousRow(*tuple(row)) for row in rows]
+
+
+def list_review_categories(database_path: str) -> List[str]:
+    categories = {
+        item.value
+        for item in Category
+        if item not in (Category.NONE, Category.AMBIGUOUS, Category.IGNORED)
+        and isinstance(item.value, str)
+    }
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(
+            "SELECT DISTINCT category FROM transactions ORDER BY category"
+        ).fetchall()
+    finally:
+        connection.close()
+    categories.update(row["category"] for row in rows if row["category"])
+    return sorted(categories, key=str.casefold)
+
+
+def list_review_priorities() -> List[str]:
+    return [item.value for item in Priority if isinstance(item.value, str)]
+
+
+def resolve_ambiguous(
+    database_path: str,
+    ambiguous_id: str,
+    action: str,
+    category: Optional[str] = None,
+    priority: Optional[str] = None,
+) -> bool:
+    if action not in ("classify", "ignore"):
+        raise ValueError("Choose whether to classify or ignore the ambiguous row.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            row = connection.execute(
+                "SELECT * FROM ambiguous_transactions "
+                "WHERE id = ? AND status = 'pending'",
+                (ambiguous_id,),
+            ).fetchone()
+            if row is None:
+                return False
+
+            if action == "ignore":
+                connection.execute(
+                    "UPDATE ambiguous_transactions SET status = 'ignored' WHERE id = ?",
+                    (ambiguous_id,),
+                )
+                return True
+
+            allowed_categories = {
+                item.value
+                for item in Category
+                if item not in (Category.NONE, Category.AMBIGUOUS, Category.IGNORED)
+                and isinstance(item.value, str)
+            }
+            category_rows = connection.execute(
+                "SELECT DISTINCT category FROM transactions"
+            ).fetchall()
+            allowed_categories.update(
+                item["category"] for item in category_rows if item["category"]
+            )
+            if category not in allowed_categories:
+                raise ValueError("Choose a valid transaction category.")
+            if priority not in list_review_priorities():
+                raise ValueError("Choose a valid transaction priority.")
+
+            fingerprint = _fingerprint(
+                row["transaction_date"],
+                category,
+                priority,
+                row["amount_minor"],
+                row["description"],
+            )
+            existing_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+                (fingerprint,),
+            ).fetchone()["count"]
+            if existing_count:
+                connection.execute(
+                    "UPDATE transactions SET duplicate_candidate = 1 "
+                    "WHERE fingerprint = ?",
+                    (fingerprint,),
+                )
+            connection.execute(
+                """
+                INSERT INTO transactions (
+                    transaction_date, category, priority, amount_minor,
+                    description, fingerprint, duplicate_candidate, source_file
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["transaction_date"],
+                    category,
+                    priority,
+                    row["amount_minor"],
+                    row["description"],
+                    fingerprint,
+                    int(existing_count > 0),
+                    row["source_file"],
+                ),
+            )
+            connection.execute(
+                """
+                UPDATE ambiguous_transactions
+                SET status = 'classified', resolved_category = ?,
+                    resolved_priority = ?
+                WHERE id = ?
+                """,
+                (category, priority, ambiguous_id),
+            )
+            return True
     finally:
         connection.close()
 

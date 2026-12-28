@@ -52,6 +52,80 @@
         {% endif %}
       {% endwith %}
 
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Original bank exports</p>
+            <h2>Run converter and import</h2>
+          </div>
+        </div>
+        <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
+        <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
+          <input type="file" name="files" accept=".csv,text/csv" multiple required>
+          <button type="submit">Convert and import</button>
+        </form>
+      </section>
+
+      {% if pending_ambiguous %}
+        <section class="panel" id="ambiguous-review">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Needs your decision</p>
+              <h2>Ambiguous transactions</h2>
+            </div>
+            <span class="badge duplicate">{{ pending_ambiguous|length }} pending</span>
+          </div>
+          <p class="subtle">Pending rows are not included in spending or savings totals. Assign a category and priority to add a row, or explicitly ignore it.</p>
+          <div class="table-wrap">
+            <table class="review-table">
+              <thead>
+                <tr><th>Date</th><th>Suggested category</th><th>Amount</th><th>Description</th><th>Your decision</th></tr>
+              </thead>
+              <tbody>
+                {% for item in pending_ambiguous %}
+                  <tr>
+                    <td>{{ item.transaction_date[8:10] }}.{{ item.transaction_date[5:7] }}.{{ item.transaction_date[:4] }}</td>
+                    <td>{{ item.provisional_category }}</td>
+                    <td class="numeric">{{ format_minor(item.amount_minor) }}</td>
+                    <td>{{ item.description }}<span class="source-note">{{ item.source_file }}</span></td>
+                    <td>
+                      <div class="review-actions">
+                        <form class="classify-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
+                          <input type="hidden" name="action" value="classify">
+                          <input type="hidden" name="year" value="{{ year }}">
+                          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                          <label class="sr-only" for="category-{{ item.id }}">Category</label>
+                          <select id="category-{{ item.id }}" name="category" required>
+                            <option value="" selected disabled>Choose category</option>
+                            {% for category in review_categories %}
+                              <option value="{{ category }}">{{ category }}</option>
+                            {% endfor %}
+                          </select>
+                          <label class="sr-only" for="priority-{{ item.id }}">Priority</label>
+                          <select id="priority-{{ item.id }}" name="priority" required>
+                            <option value="" selected disabled>Choose priority</option>
+                            {% for priority in review_priorities %}
+                              <option value="{{ priority }}">{{ priority }}</option>
+                            {% endfor %}
+                          </select>
+                          <button type="submit">Add transaction</button>
+                        </form>
+                        <form method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
+                          <input type="hidden" name="action" value="ignore">
+                          <input type="hidden" name="year" value="{{ year }}">
+                          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                          <button class="secondary-button" type="submit">Ignore</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
+
       <section class="cards" aria-label="Financial summary">
         <article class="card">
           <span class="card-label">{{ salary_labels[0] }}{{ " · monthly default" if not month else "" }}</span>
@@ -253,20 +327,6 @@
         {% else %}
           <p class="empty-state">Import the converter output to see transactions here.</p>
         {% endif %}
-      </section>
-
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Local import</p>
-            <h2>Import converter output</h2>
-          </div>
-        </div>
-        <p class="subtle">Choose <code>out_combined.csv</code> (or another normalized output). The file is read locally and stored in this dashboard's SQLite database.</p>
-        <form class="import-form" method="post" action="{{ url_for('import_csv') }}" enctype="multipart/form-data">
-          <input type="file" name="file" accept=".csv,text/csv" required>
-          <button type="submit">Import transactions</button>
-        </form>
       </section>
 
       <section class="panel">
