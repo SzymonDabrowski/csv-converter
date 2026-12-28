@@ -47,7 +47,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn(b"Selected month", response.data)
         self.assertIn(b"Essential", response.data)
         self.assertIn(b'id="show-empty-categories" type="checkbox"', response.data)
-        self.assertIn(b"Show hidden categories", response.data)
+        self.assertIn(b"Show categories with no transactions", response.data)
         self.assertIn(b'data-empty-category="true"', response.data)
         self.assertIn(b'<tr data-empty-category="false">', response.data)
         self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
