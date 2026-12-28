@@ -303,7 +303,9 @@ document.addEventListener("change", (event) => {
   if (event.target.id === "hide-empty-categories") {
     const hideEmpty = event.target.checked;
     document
-      .querySelectorAll(".chart-legend [data-empty-category='true']")
+      .querySelectorAll(
+        "#spending-breakdown [data-empty-category='true']",
+      )
       .forEach((category) => {
         category.hidden = hideEmpty;
       });

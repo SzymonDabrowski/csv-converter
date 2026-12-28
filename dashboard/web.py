@@ -197,9 +197,34 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 "category": category,
                 "color": CHART_COLORS[index % len(CHART_COLORS)],
                 "empty": category not in transaction_categories,
+                "amounts_by_priority": (
+                    matrix_rows[category].amounts_by_priority
+                    if category in matrix_rows
+                    else {priority: 0 for priority in spending_matrix.priorities}
+                ),
+                "total_minor": (
+                    matrix_rows[category].total_minor if category in matrix_rows else 0
+                ),
             }
             for index, category in enumerate(chart_categories)
         ]
+        category_colors = {
+            category["category"]: category["color"] for category in chart_category_data
+        }
+        spending_table_rows = (
+            chart_category_data
+            if month
+            else [
+                {
+                    "category": row.category,
+                    "color": category_colors[row.category],
+                    "empty": False,
+                    "amounts_by_priority": row.amounts_by_priority,
+                    "total_minor": row.total_minor,
+                }
+                for row in spending_matrix.rows
+            ]
+        )
         maximum_priority_spending = max(
             (
                 sum(
@@ -314,6 +339,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             review_categories=list_review_categories(database_path),
             review_priorities=list_review_priorities(),
             spending_matrix=spending_matrix,
+            spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             chart_categories=chart_category_data,
             spending_chart_maximum=maximum_priority_spending,

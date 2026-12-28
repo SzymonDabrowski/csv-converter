@@ -251,8 +251,11 @@
           {% if not month %}<span class="subtle">Actual imported transactions</span>{% endif %}
         </div>
         <div class="spending-layout">
-          {% if spending_matrix.rows %}
-            <div class="table-wrap">
+          <div class="table-wrap">
+            {% if not spending_matrix.rows %}
+              <p class="empty-state">No imported spending for this period yet.</p>
+            {% endif %}
+            {% if spending_table_rows %}
               <table class="matrix">
                 <thead>
                   <tr>
@@ -262,9 +265,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {% for row in spending_matrix.rows %}
-                    <tr>
-                      <th scope="row"><span class="category-dot" style="background: {{ chart_colors[loop.index0 % chart_colors|length] }}"></span>{{ row.category }}</th>
+                  {% for row in spending_table_rows %}
+                    <tr data-empty-category="{{ 'true' if row.empty else 'false' }}">
+                      <th scope="row"><span class="category-dot" style="background: {{ row.color }}"></span>{{ row.category }}</th>
                       {% for priority in spending_matrix.priorities %}<td class="numeric">{{ format_minor(row.amounts_by_priority[priority]) if row.amounts_by_priority[priority] else "—" }}</td>{% endfor %}
                       <td class="numeric">{{ format_minor(row.total_minor) }}</td>
                     </tr>
@@ -278,10 +281,8 @@
                   </tr>
                 </tfoot>
               </table>
-            </div>
-          {% else %}
-            <p class="empty-state">No imported spending for this period yet.</p>
-          {% endif %}
+            {% endif %}
+          </div>
           {% if month %}
             <div class="priority-chart-panel">
               <label class="chart-filter">
