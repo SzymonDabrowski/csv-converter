@@ -33,6 +33,7 @@ from dashboard.store import (
     list_transactions,
     parse_amount,
     resolve_ambiguous,
+    resolve_duplicate_candidate,
 )
 
 MONTH_NAMES = (
@@ -406,6 +407,40 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             if is_async_ignore:
                 return jsonify(error=str(error)), 400
             flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/<int:transaction_id>/duplicate")
+    def review_duplicate(transaction_id: int):
+        action = request.form.get("action", "")
+        is_async_review = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        if action == "remove" and request.form.get("remove_confirmed") != "yes":
+            message = "Confirm removal before deleting this transaction."
+            if is_async_review:
+                return jsonify(error=message), 400
+            flash(message, "error")
+            return redirect(_dashboard_url(request.form))
+
+        try:
+            resolved = resolve_duplicate_candidate(
+                app.config["DATABASE_PATH"], transaction_id, action
+            )
+        except ValueError as error:
+            if is_async_review:
+                return jsonify(error=str(error)), 400
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+
+        if not resolved:
+            message = "This transaction is no longer marked as a possible duplicate."
+            if is_async_review:
+                return jsonify(error=message), 409
+            flash(message, "error")
+        elif action == "keep":
+            if is_async_review:
+                return jsonify(status="kept")
+            flash("Possible duplicate kept as a separate transaction.", "success")
+        elif not is_async_review:
+            flash("Possible duplicate transaction removed.", "success")
         return redirect(_dashboard_url(request.form))
 
     @app.post("/budget/defaults")

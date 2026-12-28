@@ -322,13 +322,36 @@
               </thead>
               <tbody>
                 {% for transaction in transactions %}
-                  <tr>
+                  <tr id="transaction-row-{{ transaction.id }}">
                     <td>{{ transaction.transaction_date[8:10] }}.{{ transaction.transaction_date[5:7] }}.{{ transaction.transaction_date[:4] }}</td>
                     <td>{{ transaction.category }}</td>
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
                     <td>{{ transaction.description }}</td>
-                    <td>{% if transaction.duplicate_candidate %}<span class="badge duplicate">Possible duplicate</span>{% else %}<span class="subtle">—</span>{% endif %}</td>
+                    <td class="transaction-review">
+                      {% if transaction.duplicate_candidate %}
+                        <span class="badge duplicate">Possible duplicate</span>
+                        <div class="duplicate-review-actions">
+                          <form class="duplicate-review-form" method="post" action="{{ url_for('review_duplicate', transaction_id=transaction.id) }}">
+                            <input type="hidden" name="action" value="keep">
+                            <input type="hidden" name="year" value="{{ year }}">
+                            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                            <button class="secondary-button" type="submit">Keep</button>
+                            <span class="review-error" role="status" hidden></span>
+                          </form>
+                          <form class="duplicate-review-form" method="post" action="{{ url_for('review_duplicate', transaction_id=transaction.id) }}" onsubmit="return window.confirm('Remove this transaction permanently?');">
+                            <input type="hidden" name="action" value="remove">
+                            <input type="hidden" name="remove_confirmed" value="yes">
+                            <input type="hidden" name="year" value="{{ year }}">
+                            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                            <button class="danger-button" type="submit">Remove</button>
+                            <span class="review-error" role="status" hidden></span>
+                          </form>
+                        </div>
+                      {% else %}
+                        <span class="subtle">—</span>
+                      {% endif %}
+                    </td>
                   </tr>
                 {% endfor %}
               </tbody>

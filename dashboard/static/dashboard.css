@@ -116,6 +116,33 @@ button:hover {
   background: #872923;
 }
 
+.duplicate-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.duplicate-review-actions form {
+  margin: 0;
+}
+
+.duplicate-review-actions button {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.transaction-review {
+  min-width: 8rem;
+}
+
+.duplicate-kept-message {
+  color: #1e6b49;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
 main {
   width: min(1180px, calc(100% - 2.5rem));
   margin: 2rem auto 3rem;

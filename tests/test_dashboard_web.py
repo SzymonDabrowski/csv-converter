@@ -91,6 +91,52 @@ class DashboardWebTests(unittest.TestCase):
         dashboard = self.client.get("/")
         self.assertIn(b"possible duplicate", dashboard.data.lower())
 
+    def test_duplicate_actions_require_confirmation_and_update_candidates(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row + row, "duplicates.csv")
+        transactions = list_transactions(self.database_path, 2026, 11)
+        dashboard = self.client.get("/?year=2026&month=11")
+        self.assertIn(b"Possible duplicate", dashboard.data)
+        self.assertIn(b">Keep<", dashboard.data)
+        self.assertIn(b">Remove<", dashboard.data)
+
+        rejected = self.client.post(
+            "/transactions/{}/duplicate".format(transactions[1].id),
+            data={"action": "remove", "year": "2026", "month": "11"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(len(list_transactions(self.database_path, 2026, 11)), 2)
+
+        kept = self.client.post(
+            "/transactions/{}/duplicate".format(transactions[0].id),
+            data={"action": "keep", "year": "2026", "month": "11"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(kept.status_code, 200)
+        self.assertEqual(kept.get_json(), {"status": "kept"})
+        reviewed = list_transactions(self.database_path, 2026, 11)
+        self.assertFalse(reviewed[0].duplicate_candidate)
+        self.assertTrue(reviewed[1].duplicate_candidate)
+
+        removed = self.client.post(
+            "/transactions/{}/duplicate".format(reviewed[1].id),
+            data={
+                "action": "remove",
+                "remove_confirmed": "yes",
+                "year": "2026",
+                "month": "11",
+            },
+            headers={"X-Requested-With": "XMLHttpRequest"},
+            follow_redirects=True,
+        )
+        self.assertEqual(removed.status_code, 200)
+        self.assertNotIn(b"Possible duplicate", removed.data)
+        self.assertNotIn(b"Possible duplicate transaction removed.", removed.data)
+        remaining = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(remaining), 1)
+        self.assertFalse(remaining[0].duplicate_candidate)
+
     def test_ambiguous_rows_wait_for_a_dashboard_decision(self):
         import_converter_outputs(
             self.database_path,

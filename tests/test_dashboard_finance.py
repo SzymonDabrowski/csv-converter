@@ -64,13 +64,13 @@ class DashboardFinanceTests(unittest.TestCase):
         matrix = build_spending_matrix(
             [
                 TransactionRow(
-                    "2026-01-05", "Jedzenie", "Essential", 1250, "Shop", False
+                    1, "2026-01-05", "Jedzenie", "Essential", 1250, "Shop", False
                 ),
                 TransactionRow(
-                    "2026-01-06", "Jedzenie", "Have to have", 250, "Shop", False
+                    2, "2026-01-06", "Jedzenie", "Have to have", 250, "Shop", False
                 ),
                 TransactionRow(
-                    "2026-01-07", "Transport", "Nice to have", 500, "Train", False
+                    3, "2026-01-07", "Transport", "Nice to have", 500, "Train", False
                 ),
             ]
         )

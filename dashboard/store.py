@@ -104,6 +104,7 @@ class AmbiguousRow(NamedTuple):
 
 
 class TransactionRow(NamedTuple):
+    id: int
     transaction_date: str
     category: str
     priority: str
@@ -536,6 +537,54 @@ def resolve_ambiguous(
         connection.close()
 
 
+def resolve_duplicate_candidate(
+    database_path: str, transaction_id: int, action: str
+) -> bool:
+    if action not in ("keep", "remove"):
+        raise ValueError("Choose whether to keep or remove the possible duplicate.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            row = connection.execute(
+                """
+                SELECT fingerprint FROM transactions
+                WHERE id = ? AND duplicate_candidate = 1
+                """,
+                (transaction_id,),
+            ).fetchone()
+            if row is None:
+                return False
+
+            if action == "keep":
+                connection.execute(
+                    "UPDATE transactions SET duplicate_candidate = 0 WHERE id = ?",
+                    (transaction_id,),
+                )
+                return True
+
+            fingerprint = row["fingerprint"]
+            connection.execute(
+                "DELETE FROM transactions WHERE id = ?",
+                (transaction_id,),
+            )
+            remaining_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+                (fingerprint,),
+            ).fetchone()["count"]
+            if remaining_count < 2:
+                connection.execute(
+                    """
+                    UPDATE transactions SET duplicate_candidate = 0
+                    WHERE fingerprint = ?
+                    """,
+                    (fingerprint,),
+                )
+            return True
+    finally:
+        connection.close()
+
+
 def list_transactions(
     database_path: str, year: int, month: Optional[int] = None
 ) -> List[TransactionRow]:
@@ -556,7 +605,7 @@ def list_transactions(
     try:
         rows = connection.execute(
             """
-            SELECT transaction_date, category, priority, amount_minor,
+            SELECT id, transaction_date, category, priority, amount_minor,
                    description, duplicate_candidate
             FROM transactions
             WHERE transaction_date >= ? AND transaction_date < ?
@@ -568,6 +617,7 @@ def list_transactions(
         connection.close()
     return [
         TransactionRow(
+            row["id"],
             row["transaction_date"],
             row["category"],
             row["priority"],

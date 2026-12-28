@@ -16,6 +16,7 @@ from dashboard.store import (
     list_pending_ambiguous,
     list_transactions,
     resolve_ambiguous,
+    resolve_duplicate_candidate,
 )
 
 
@@ -68,6 +69,52 @@ class DashboardStoreTests(unittest.TestCase):
             ),
             3,
         )
+
+    def test_keep_marks_only_selected_duplicate_candidate_as_reviewed(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row + row, "duplicates.csv")
+        transactions = list_transactions(self.database_path, 2026, 11)
+
+        self.assertTrue(
+            resolve_duplicate_candidate(self.database_path, transactions[0].id, "keep")
+        )
+
+        reviewed = list_transactions(self.database_path, 2026, 11)
+        self.assertFalse(reviewed[0].duplicate_candidate)
+        self.assertTrue(reviewed[1].duplicate_candidate)
+        self.assertFalse(
+            resolve_duplicate_candidate(self.database_path, transactions[0].id, "keep")
+        )
+
+    def test_removing_duplicate_clears_warning_when_only_one_match_remains(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row + row, "duplicates.csv")
+        transactions = list_transactions(self.database_path, 2026, 11)
+
+        self.assertTrue(
+            resolve_duplicate_candidate(
+                self.database_path, transactions[0].id, "remove"
+            )
+        )
+
+        remaining = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(remaining), 1)
+        self.assertFalse(remaining[0].duplicate_candidate)
+
+    def test_removing_one_of_three_duplicates_keeps_other_candidates_flagged(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 3, "duplicates.csv")
+        transactions = list_transactions(self.database_path, 2026, 11)
+
+        self.assertTrue(
+            resolve_duplicate_candidate(
+                self.database_path, transactions[0].id, "remove"
+            )
+        )
+
+        remaining = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(remaining), 2)
+        self.assertTrue(all(item.duplicate_candidate for item in remaining))
 
     def test_rejects_invalid_input_without_partially_importing_rows(self):
         with self.assertRaisesRegex(ValueError, "Invalid date"):
