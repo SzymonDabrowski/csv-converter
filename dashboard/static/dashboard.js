@@ -300,6 +300,16 @@ if (ambiguousReviewSection) {
 }
 
 document.addEventListener("change", (event) => {
+  if (event.target.id === "hide-empty-categories") {
+    const hideEmpty = event.target.checked;
+    document
+      .querySelectorAll(".chart-legend [data-empty-category='true']")
+      .forEach((category) => {
+        category.hidden = hideEmpty;
+      });
+    return;
+  }
+
   const section = event.target.closest("#ambiguous-review");
   if (!section) {
     return;

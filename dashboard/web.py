@@ -189,6 +189,17 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         year_settings = get_year_settings(database_path, year)
         override_values = _get_month_overrides(database_path, year, month)
         spending_matrix = build_spending_matrix(transactions)
+        chart_categories = list_review_categories(database_path)
+        matrix_rows = {row.category: row for row in spending_matrix.rows}
+        transaction_categories = {item.category for item in transactions}
+        chart_category_data = [
+            {
+                "category": category,
+                "color": CHART_COLORS[index % len(CHART_COLORS)],
+                "empty": category not in transaction_categories,
+            }
+            for index, category in enumerate(chart_categories)
+        ]
         maximum_priority_spending = max(
             (
                 sum(
@@ -202,20 +213,21 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         spending_chart = []
         for priority in spending_matrix.priorities:
             segments = []
-            for index, row in enumerate(spending_matrix.rows):
-                amount = row.amounts_by_priority[priority]
+            for category in chart_category_data:
+                row = matrix_rows.get(category["category"])
+                amount = row.amounts_by_priority[priority] if row else 0
                 if amount <= 0:
                     continue
                 segments.append(
                     {
-                        "category": row.category,
+                        "category": category["category"],
                         "amount": amount,
                         "height": (
                             amount * 100 / maximum_priority_spending
                             if maximum_priority_spending
                             else 0
                         ),
-                        "color": CHART_COLORS[index % len(CHART_COLORS)],
+                        "color": category["color"],
                     }
                 )
             spending_chart.append(
@@ -303,6 +315,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             review_priorities=list_review_priorities(),
             spending_matrix=spending_matrix,
             spending_chart=spending_chart,
+            chart_categories=chart_category_data,
             spending_chart_maximum=maximum_priority_spending,
             savings_points=savings_points,
             actual_line=actual_line,

@@ -342,6 +342,25 @@ h3 {
   border-bottom: 1px solid #cbd7ce;
 }
 
+.priority-chart-panel {
+  min-width: 0;
+}
+
+.chart-filter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.chart-filter input {
+  min-height: auto;
+  accent-color: #1e6b49;
+}
+
 .priority-column {
   display: grid;
   grid-template-rows: 1.2rem 170px auto;

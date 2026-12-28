@@ -250,8 +250,8 @@
           </div>
           {% if not month %}<span class="subtle">Actual imported transactions</span>{% endif %}
         </div>
-        {% if spending_matrix.rows %}
-          <div class="spending-layout">
+        <div class="spending-layout">
+          {% if spending_matrix.rows %}
             <div class="table-wrap">
               <table class="matrix">
                 <thead>
@@ -279,7 +279,15 @@
                 </tfoot>
               </table>
             </div>
-            {% if month %}
+          {% else %}
+            <p class="empty-state">No imported spending for this period yet.</p>
+          {% endif %}
+          {% if month %}
+            <div class="priority-chart-panel">
+              <label class="chart-filter">
+                <input id="hide-empty-categories" type="checkbox">
+                Hide empty categories
+              </label>
               <div class="priority-chart" role="img" aria-label="Spending by priority, stacked by category">
                 {% for group in spending_chart %}
                   <div class="priority-column">
@@ -294,15 +302,13 @@
                 {% endfor %}
               </div>
               <div class="chart-legend">
-                {% for row in spending_matrix.rows %}
-                  <span><i style="background: {{ chart_colors[loop.index0 % chart_colors|length] }}"></i>{{ row.category }}</span>
+                {% for category in chart_categories %}
+                  <span data-empty-category="{{ 'true' if category.empty else 'false' }}"><i style="background: {{ category.color }}"></i>{{ category.category }}</span>
                 {% endfor %}
               </div>
-            {% endif %}
-          </div>
-        {% else %}
-          <p class="empty-state">No imported spending for this period yet.</p>
-        {% endif %}
+            </div>
+          {% endif %}
+        </div>
       </section>
 
       <section class="panel" id="cumulative-savings">

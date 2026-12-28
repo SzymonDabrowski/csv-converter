@@ -46,6 +46,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Spending by category and priority", response.data)
         self.assertNotIn(b"Selected month", response.data)
         self.assertIn(b"Essential", response.data)
+        self.assertIn(b'id="hide-empty-categories" type="checkbox"', response.data)
+        self.assertIn(b'data-empty-category="true"', response.data)
+        self.assertIn(b">AGD</span>", response.data)
+        self.assertIn(b">Pies</span>", response.data)
         self.assertIn(b"Cumulative savings", response.data)
         self.assertIn(b"Monthly balance", response.data)
         self.assertIn(b"Cumulative total", response.data)
@@ -55,6 +59,16 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
+
+    def test_empty_month_shows_all_chart_categories_by_default(self):
+        response = self.client.get("/?year=2026&month=3")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"No imported spending for this period yet.", response.data)
+        self.assertIn(b'class="priority-chart"', response.data)
+        self.assertIn(b">AGD</span>", response.data)
+        self.assertIn(b">Jedzenie</span>", response.data)
+        self.assertIn(b">Pies</span>", response.data)
 
     def test_year_view_has_spending_and_projected_savings_charts(self):
         response = self.client.get("/?year=2027")
