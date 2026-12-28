@@ -46,10 +46,12 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Spending by category and priority", response.data)
         self.assertNotIn(b"Selected month", response.data)
         self.assertIn(b"Essential", response.data)
-        self.assertIn(b'id="hide-empty-categories" type="checkbox"', response.data)
+        self.assertIn(b'id="show-empty-categories" type="checkbox"', response.data)
+        self.assertIn(b"Show hidden categories", response.data)
         self.assertIn(b'data-empty-category="true"', response.data)
         self.assertIn(b'<tr data-empty-category="false">', response.data)
-        self.assertIn(b'<tr data-empty-category="true">', response.data)
+        self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
+        self.assertIn(b'<span data-empty-category="true" hidden>', response.data)
         self.assertIn(b">AGD</span>", response.data)
         self.assertIn(b">Pies</span>", response.data)
         self.assertIn(b"Cumulative savings", response.data)
@@ -62,14 +64,15 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
 
-    def test_empty_month_shows_all_chart_categories_by_default(self):
+    def test_empty_month_hides_empty_categories_by_default(self):
         response = self.client.get("/?year=2026&month=3")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No imported spending for this period yet.", response.data)
         self.assertIn(b'class="priority-chart"', response.data)
         self.assertIn(b'class="matrix"', response.data)
-        self.assertIn(b'<tr data-empty-category="true">', response.data)
+        self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
+        self.assertIn(b'<span data-empty-category="true" hidden>', response.data)
         self.assertIn(b">AGD</span>", response.data)
         self.assertIn(b">Jedzenie</span>", response.data)
         self.assertIn(b">Pies</span>", response.data)

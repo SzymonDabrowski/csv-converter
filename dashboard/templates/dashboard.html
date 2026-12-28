@@ -266,7 +266,7 @@
                 </thead>
                 <tbody>
                   {% for row in spending_table_rows %}
-                    <tr data-empty-category="{{ 'true' if row.empty else 'false' }}">
+                    <tr data-empty-category="{{ 'true' if row.empty else 'false' }}"{% if row.empty %} hidden{% endif %}>
                       <th scope="row"><span class="category-dot" style="background: {{ row.color }}"></span>{{ row.category }}</th>
                       {% for priority in spending_matrix.priorities %}<td class="numeric">{{ format_minor(row.amounts_by_priority[priority]) if row.amounts_by_priority[priority] else "—" }}</td>{% endfor %}
                       <td class="numeric">{{ format_minor(row.total_minor) }}</td>
@@ -286,8 +286,8 @@
           {% if month %}
             <div class="priority-chart-panel">
               <label class="chart-filter">
-                <input id="hide-empty-categories" type="checkbox">
-                Hide empty categories
+                <input id="show-empty-categories" type="checkbox">
+                Show hidden categories
               </label>
               <div class="priority-chart" role="img" aria-label="Spending by priority, stacked by category">
                 {% for group in spending_chart %}
@@ -304,7 +304,7 @@
               </div>
               <div class="chart-legend">
                 {% for category in chart_categories %}
-                  <span data-empty-category="{{ 'true' if category.empty else 'false' }}"><i style="background: {{ category.color }}"></i>{{ category.category }}</span>
+                  <span data-empty-category="{{ 'true' if category.empty else 'false' }}"{% if category.empty %} hidden{% endif %}><i style="background: {{ category.color }}"></i>{{ category.category }}</span>
                 {% endfor %}
               </div>
             </div>
