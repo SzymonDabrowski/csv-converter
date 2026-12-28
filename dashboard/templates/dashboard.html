@@ -301,18 +301,23 @@
               <div class="priority-chart" role="img" aria-label="Positive and negative category amounts by priority; totals show net spending">
                 <div class="priority-chart-axis" aria-hidden="true">
                   <span></span>
-                  <div class="priority-chart-axis-track"><span>Negative</span><span>0</span><span>Positive</span></div>
+                  <div class="priority-chart-axis-track">
+                    {% if has_negative_chart_values %}<span>Negative</span>{% else %}<span></span>{% endif %}
+                    <span>0</span><span>Positive</span>
+                  </div>
                   <span>Net</span>
                 </div>
                 {% for group in spending_chart %}
                   <div class="priority-row">
                     <span class="priority-label">{{ group.priority }}</span>
                     <div class="diverging-track">
-                      <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
-                        {% for segment in group.negative_segments %}
-                          <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
-                        {% endfor %}
-                      </div>
+                      {% if group.negative_segments %}
+                        <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
+                          {% for segment in group.negative_segments %}
+                            <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
                       <span class="diverging-zero" aria-hidden="true"></span>
                       <div class="diverging-stack positive-stack" style="width: {{ group.positive_width }}%">
                         {% for segment in group.positive_segments %}

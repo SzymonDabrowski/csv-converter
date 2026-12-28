@@ -295,6 +295,9 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                     "negative_segments": group["negative_segments"],
                 }
             )
+        has_negative_chart_values = any(
+            group["negative_total"] > 0 for group in priority_chart_data
+        )
 
         balance_values = [
             details.summary.annual_total_minor for details in year_details
@@ -374,6 +377,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_matrix=spending_matrix,
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
+            has_negative_chart_values=has_negative_chart_values,
             chart_categories=chart_category_data,
             savings_points=savings_points,
             actual_line=actual_line,
