@@ -42,6 +42,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Spending overview", response.data)
         self.assertIn(b'id="open-import-dialog"', response.data)
+        self.assertIn(b'class="nav-import-action"', response.data)
         self.assertIn(b"<dialog", response.data)
         self.assertIn(b'id="import-dialog"', response.data)
         self.assertIn(b'id="close-import-dialog"', response.data)
