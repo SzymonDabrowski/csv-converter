@@ -248,7 +248,7 @@
             <p class="eyebrow">{{ selected_title }} · {{ year }}</p>
             <h2>Spending by category and priority</h2>
           </div>
-          <span class="subtle">{% if month %}Selected month{% else %}Actual imported transactions{% endif %}</span>
+          {% if not month %}<span class="subtle">Actual imported transactions</span>{% endif %}
         </div>
         {% if spending_matrix.rows %}
           <div class="spending-layout">

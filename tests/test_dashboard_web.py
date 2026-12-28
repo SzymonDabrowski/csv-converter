@@ -44,6 +44,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"February", response.data)
         self.assertIn(b"3 214,00", response.data)
         self.assertIn(b"Spending by category and priority", response.data)
+        self.assertNotIn(b"Selected month", response.data)
         self.assertIn(b"Essential", response.data)
         self.assertIn(b"Cumulative savings", response.data)
         self.assertIn(b"Monthly balance", response.data)
@@ -60,6 +61,7 @@ class DashboardWebTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Monthly spending", response.data)
+        self.assertIn(b"Actual imported transactions", response.data)
         self.assertIn(b"Cumulative savings", response.data)
         self.assertIn(b"forecast-line", response.data)
         self.assertIn(b"Forecast", response.data)
