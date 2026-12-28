@@ -29,8 +29,35 @@
           </select>
         </label>
         <button type="submit">Show</button>
+        <button class="secondary-button" id="open-import-dialog" type="button">Import CSV</button>
       </form>
     </header>
+
+    <dialog
+      class="panel import-dialog"
+      id="import-dialog"
+      aria-labelledby="import-dialog-title"
+    >
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Original bank exports</p>
+          <h2 id="import-dialog-title">Run converter and import</h2>
+        </div>
+        <button class="secondary-button" id="close-import-dialog" type="button">Close</button>
+      </div>
+      <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
+      <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
+        <input type="file" name="files" accept=".csv,text/csv" multiple required>
+        <button type="submit">Convert and import</button>
+      </form>
+      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all imported transactions and ambiguous review rows? Budget settings will be kept.');">
+        <label class="clear-confirm">
+          <input type="checkbox" name="confirm" value="yes" required>
+          I understand this removes all imported transactions and ambiguous review rows.
+        </label>
+        <button class="danger-button" type="submit">Clear imported data</button>
+      </form>
+    </dialog>
 
     <main>
       <div class="page-heading">
@@ -52,27 +79,6 @@
           </section>
         {% endif %}
       {% endwith %}
-
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Original bank exports</p>
-            <h2>Run converter and import</h2>
-          </div>
-        </div>
-        <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
-        <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
-          <input type="file" name="files" accept=".csv,text/csv" multiple required>
-          <button type="submit">Convert and import</button>
-        </form>
-        <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all imported transactions and ambiguous review rows? Budget settings will be kept.');">
-          <label class="clear-confirm">
-            <input type="checkbox" name="confirm" value="yes" required>
-            I understand this removes all imported transactions and ambiguous review rows.
-          </label>
-          <button class="danger-button" type="submit">Clear imported data</button>
-        </form>
-      </section>
 
       {% if pending_ambiguous %}
         <section class="panel" id="ambiguous-review">

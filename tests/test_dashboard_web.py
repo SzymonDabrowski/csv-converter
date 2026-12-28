@@ -41,6 +41,10 @@ class DashboardWebTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Spending overview", response.data)
+        self.assertIn(b'id="open-import-dialog"', response.data)
+        self.assertIn(b"<dialog", response.data)
+        self.assertIn(b'id="import-dialog"', response.data)
+        self.assertIn(b'id="close-import-dialog"', response.data)
         self.assertIn(b"February", response.data)
         self.assertIn(b"3 214,00", response.data)
         self.assertIn(b"Spending by category and priority", response.data)

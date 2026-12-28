@@ -2,6 +2,21 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+const importDialog = document.querySelector("#import-dialog");
+if (importDialog) {
+  document
+    .querySelector("#open-import-dialog")
+    .addEventListener("click", () => importDialog.showModal());
+  document
+    .querySelector("#close-import-dialog")
+    .addEventListener("click", () => importDialog.close());
+  importDialog.addEventListener("click", (event) => {
+    if (event.target === importDialog) {
+      importDialog.close();
+    }
+  });
+}
+
 function createCompletionCell(row, message) {
   const cell = document.createElement("td");
   cell.className = "review-completion-cell";
