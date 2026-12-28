@@ -53,6 +53,18 @@ body {
   border-left: 1px solid #cbd7ce;
 }
 
+.nav-import-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.download-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
 label {
   display: grid;
   gap: 0.35rem;
