@@ -4,7 +4,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dashboard.finance import get_effective_budget
+from dashboard.finance import (
+    get_effective_budget,
+    get_year_settings,
+    save_budget_defaults,
+    save_year_settings,
+)
 from dashboard.store import (
     ConverterImportSummary,
     import_converter_outputs,
@@ -46,6 +51,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Dorotka", response.data)
         self.assertIn(b"Szymon", response.data)
         self.assertIn(b"Kredyt", response.data)
+        self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
 
@@ -148,6 +154,35 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         dashboard = self.client.get("/")
         self.assertIn(b"Only original .csv bank exports", dashboard.data)
+
+    def test_clear_data_requires_confirmation_and_preserves_budget_settings(self):
+        import_converter_outputs(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "21.11.2026\tAmbiguous\t=\t5,00\tReview\n",
+            "",
+            ["bank.csv"],
+        )
+        save_budget_defaults(self.database_path, 500000, 400000, 200000, 321400)
+        save_year_settings(self.database_path, 2026, 75000, 330000)
+
+        rejected = self.client.post("/data/clear", data={})
+        self.assertEqual(rejected.status_code, 302)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+        cleared = self.client.post("/data/clear", data={"confirm": "yes"})
+        self.assertEqual(cleared.status_code, 302)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
+        self.assertEqual(
+            get_year_settings(self.database_path, 2026).opening_balance_minor, 75000
+        )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 1).salary_one_minor,
+            500000,
+        )
+        dashboard = self.client.get("/")
+        self.assertIn(b"Budget settings were kept", dashboard.data)
 
     def test_budget_forms_save_defaults_year_settings_and_overrides(self):
         defaults_response = self.client.post(

@@ -64,6 +64,13 @@
           <input type="file" name="files" accept=".csv,text/csv" multiple required>
           <button type="submit">Convert and import</button>
         </form>
+        <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all imported transactions and ambiguous review rows? Budget settings will be kept.');">
+          <label class="clear-confirm">
+            <input type="checkbox" name="confirm" value="yes" required>
+            I understand this removes all imported transactions and ambiguous review rows.
+          </label>
+          <button class="danger-button" type="submit">Clear imported data</button>
+        </form>
       </section>
 
       {% if pending_ambiguous %}

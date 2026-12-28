@@ -88,6 +88,11 @@ class ConverterImportSummary(NamedTuple):
     ignored_count: int
 
 
+class ClearImportedDataSummary(NamedTuple):
+    transaction_count: int
+    ambiguous_count: int
+
+
 class AmbiguousRow(NamedTuple):
     id: str
     transaction_date: str
@@ -376,6 +381,24 @@ def import_converter_outputs(
         return ConverterImportSummary(
             imported_count, duplicate_count, len(ambiguous_rows), ignored_count
         )
+    finally:
+        connection.close()
+
+
+def clear_imported_data(database_path: str) -> ClearImportedDataSummary:
+    """Delete imported transactions and ambiguity history, preserving all budgets."""
+    connection = connect(database_path)
+    try:
+        with connection:
+            transaction_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM transactions"
+            ).fetchone()["count"]
+            ambiguous_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM ambiguous_transactions"
+            ).fetchone()["count"]
+            connection.execute("DELETE FROM transactions")
+            connection.execute("DELETE FROM ambiguous_transactions")
+        return ClearImportedDataSummary(transaction_count, ambiguous_count)
     finally:
         connection.close()
 

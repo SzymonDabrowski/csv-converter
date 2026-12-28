@@ -2,7 +2,15 @@ import os
 import tempfile
 import unittest
 
+from dashboard.finance import (
+    get_effective_budget,
+    get_year_settings,
+    save_budget_defaults,
+    save_monthly_overrides,
+    save_year_settings,
+)
 from dashboard.store import (
+    clear_imported_data,
     import_converter_outputs,
     import_normalized_csv,
     list_pending_ambiguous,
@@ -136,6 +144,35 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertTrue(resolve_ambiguous(self.database_path, ambiguous.id, "ignore"))
         self.assertEqual(list_pending_ambiguous(self.database_path), [])
         self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_clear_removes_imports_and_review_history_but_not_budget_settings(self):
+        import_converter_outputs(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "21.11.2026\tAmbiguous\t=\t5,00\tReview\n",
+            "22.11.2026\tIgnored\t=\t2,00\tTransfer\n",
+            ["bank.csv"],
+        )
+        ambiguous = list_pending_ambiguous(self.database_path)[0]
+        resolve_ambiguous(self.database_path, ambiguous.id, "ignore")
+        save_budget_defaults(self.database_path, 500000, 400000, 200000, 321400)
+        save_year_settings(self.database_path, 2026, 75000, 330000)
+        save_monthly_overrides(self.database_path, 2026, 11, 450000, None, None, 340000)
+
+        cleared = clear_imported_data(self.database_path)
+
+        self.assertEqual(cleared.transaction_count, 1)
+        self.assertEqual(cleared.ambiguous_count, 1)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
+        self.assertEqual(
+            get_year_settings(self.database_path, 2026).opening_balance_minor, 75000
+        )
+        budget = get_effective_budget(self.database_path, 2026, 11)
+        self.assertEqual(budget.salary_one_minor, 450000)
+        self.assertEqual(budget.salary_two_minor, 400000)
+        self.assertEqual(budget.mortgage_minor, 200000)
+        self.assertEqual(budget.forecast_minor, 340000)
 
 
 if __name__ == "__main__":

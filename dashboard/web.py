@@ -24,6 +24,7 @@ from dashboard.finance import (
 )
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
+    clear_imported_data,
     list_pending_ambiguous,
     list_transaction_years,
     list_review_categories,
@@ -348,6 +349,25 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 result.pending_ambiguous_count,
                 result.ignored_count,
                 result.duplicate_candidate_count,
+            ),
+            "success",
+        )
+        return redirect(url_for("index"))
+
+    @app.post("/data/clear")
+    def clear_data():
+        if request.form.get("confirm") != "yes":
+            flash(
+                "Check the confirmation box before clearing imported data.",
+                "error",
+            )
+            return redirect(url_for("index"))
+
+        result = clear_imported_data(app.config["DATABASE_PATH"])
+        flash(
+            "Cleared {} imported transaction(s) and {} ambiguous review row(s). "
+            "Budget settings were kept.".format(
+                result.transaction_count, result.ambiguous_count
             ),
             "success",
         )
