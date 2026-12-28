@@ -457,6 +457,41 @@ h3 {
   font-size: 0.78rem;
 }
 
+.review-completion-cell {
+  height: 3.2rem;
+  overflow: hidden;
+  color: #1e6b49;
+  background: #edf6f0;
+  font-weight: 700;
+  text-align: center;
+  transition:
+    height 550ms ease,
+    padding 550ms ease,
+    border-width 550ms ease;
+}
+
+.review-completion-message {
+  display: block;
+  line-height: 1.4;
+  transition:
+    opacity 450ms ease,
+    font-size 550ms ease,
+    line-height 550ms ease;
+}
+
+.review-row-collapsing .review-completion-cell {
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+}
+
+.review-row-collapsing .review-completion-message {
+  opacity: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
 .source-note {
   display: block;
   margin-top: 0.2rem;

@@ -1,16 +1,37 @@
-function removeReviewRow(form, scrollPosition) {
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function finishReviewRow(form, message, scrollPosition) {
   const row = form.closest("tr");
   const reviewSection = form.closest("#ambiguous-review");
-  row.remove();
-
   const pendingBadge = reviewSection.querySelector(".section-heading .badge");
   const pendingCount = Number.parseInt(pendingBadge.textContent, 10) - 1;
+
+  const statusCell = document.createElement("td");
+  statusCell.className = "review-completion-cell";
+  statusCell.colSpan = row.cells.length;
+  const statusMessage = document.createElement("span");
+  statusMessage.className = "review-completion-message";
+  statusMessage.setAttribute("role", "status");
+  statusMessage.setAttribute("aria-live", "polite");
+  statusMessage.textContent = message;
+  statusCell.append(statusMessage);
+  row.replaceChildren(statusCell);
+
+  pendingBadge.textContent = `${Math.max(0, pendingCount)} pending`;
+
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  await delay(reducedMotion ? 0 : 900);
+  row.classList.add("review-row-collapsing");
+  await delay(reducedMotion ? 0 : 600);
+
+  row.remove();
   if (pendingCount === 0) {
     reviewSection.remove();
-  } else {
-    pendingBadge.textContent = `${pendingCount} pending`;
   }
-
   requestAnimationFrame(() => window.scrollTo(0, scrollPosition));
 }
 
@@ -48,6 +69,9 @@ document.addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   const feedback = form.querySelector(".review-error");
   const scrollPosition = window.scrollY;
+  const completionMessage = isIgnore
+    ? "Ambiguous transaction marked ignored."
+    : "Ambiguous transaction classified and added.";
   button.disabled = true;
   feedback.hidden = true;
 
@@ -63,7 +87,7 @@ document.addEventListener("submit", async (event) => {
       if (!response.ok) {
         throw new Error(result.error || "Could not ignore this transaction.");
       }
-      removeReviewRow(form, scrollPosition);
+      await finishReviewRow(form, completionMessage, scrollPosition);
       return;
     }
 
@@ -87,8 +111,9 @@ document.addEventListener("submit", async (event) => {
       );
     }
 
-    removeReviewRow(form, scrollPosition);
+    const rowRemoval = finishReviewRow(form, completionMessage, scrollPosition);
     updateClassifiedDashboard(refreshedDocument);
+    await rowRemoval;
   } catch (error) {
     feedback.textContent = error.message;
     feedback.hidden = false;

@@ -377,10 +377,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     @app.post("/ambiguous/<ambiguous_id>")
     def review_ambiguous(ambiguous_id: str):
         action = request.form.get("action", "")
-        is_async_ignore = (
-            action == "ignore"
-            and request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        )
+        is_async_review = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        is_async_ignore = action == "ignore" and is_async_review
         try:
             resolved = resolve_ambiguous(
                 app.config["DATABASE_PATH"],
@@ -402,7 +400,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 if is_async_ignore:
                     return jsonify(status="ignored")
                 flash("Ambiguous transaction marked ignored.", "success")
-            else:
+            elif not is_async_review:
                 flash("Ambiguous transaction classified and added.", "success")
         except ValueError as error:
             if is_async_ignore:
