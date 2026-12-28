@@ -53,6 +53,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"3 214,00", response.data)
         self.assertIn(b"Spending by category and priority", response.data)
         self.assertNotIn(b"Selected month", response.data)
+        self.assertIn(b'class="priority-chart-net-label">Net</span>', response.data)
         self.assertIn(b"Essential", response.data)
         self.assertIn(b'id="show-empty-categories" type="checkbox"', response.data)
         self.assertIn(b"Show categories with no transactions", response.data)

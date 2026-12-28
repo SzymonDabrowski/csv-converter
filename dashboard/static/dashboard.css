@@ -397,6 +397,10 @@ h3 {
   font-size: var(--font-size-compact);
 }
 
+.priority-chart-net-label {
+  text-align: right;
+}
+
 .priority-chart-axis-track {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
