@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Local Finance Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
   </head>
   <body>
     <header class="topbar">
@@ -117,11 +118,12 @@
                           </select>
                           <button type="submit">Add transaction</button>
                         </form>
-                        <form method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
+                        <form class="ignore-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
                           <input type="hidden" name="action" value="ignore">
                           <input type="hidden" name="year" value="{{ year }}">
                           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
                           <button class="secondary-button" type="submit">Ignore</button>
+                          <span class="review-error" role="status" hidden></span>
                         </form>
                       </div>
                     </td>

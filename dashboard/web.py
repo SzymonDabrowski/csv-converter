@@ -7,6 +7,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -376,6 +377,10 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     @app.post("/ambiguous/<ambiguous_id>")
     def review_ambiguous(ambiguous_id: str):
         action = request.form.get("action", "")
+        is_async_ignore = (
+            action == "ignore"
+            and request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        )
         try:
             resolved = resolve_ambiguous(
                 app.config["DATABASE_PATH"],
@@ -385,12 +390,23 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 request.form.get("priority"),
             )
             if not resolved:
+                if is_async_ignore:
+                    return (
+                        jsonify(
+                            error="This ambiguous transaction was already reviewed."
+                        ),
+                        409,
+                    )
                 flash("This ambiguous transaction was already reviewed.", "error")
             elif action == "ignore":
+                if is_async_ignore:
+                    return jsonify(status="ignored")
                 flash("Ambiguous transaction marked ignored.", "success")
             else:
                 flash("Ambiguous transaction classified and added.", "success")
         except ValueError as error:
+            if is_async_ignore:
+                return jsonify(error=str(error)), 400
             flash(str(error), "error")
         return redirect(_dashboard_url(request.form))
 

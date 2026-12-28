@@ -108,6 +108,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Choose priority", dashboard.data)
         self.assertIn(b"Add transaction", dashboard.data)
         self.assertIn(b"Ignore", dashboard.data)
+        self.assertIn(b"dashboard.js", dashboard.data)
         self.assertEqual(list_transactions(self.database_path, 2026), [])
 
     def test_ambiguous_review_action_classifies_and_ignores_rows(self):
@@ -143,6 +144,26 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(len(transactions), 1)
         self.assertEqual(transactions[0].category, "Jedzenie")
         self.assertEqual(transactions[0].description, "To classify")
+
+    def test_async_ignore_resolves_row_without_redirecting(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tTo ignore\n",
+            "",
+            ["bank.csv"],
+        )
+        ambiguous = list_pending_ambiguous(self.database_path)[0]
+
+        response = self.client.post(
+            "/ambiguous/{}".format(ambiguous.id),
+            data={"action": "ignore", "year": "2026", "month": "11"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"status": "ignored"})
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
 
     def test_invalid_original_upload_shows_error_without_converter_run(self):
         response = self.client.post(

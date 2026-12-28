@@ -452,6 +452,11 @@ h3 {
   font-size: 0.78rem;
 }
 
+.review-error {
+  color: #a93630;
+  font-size: 0.78rem;
+}
+
 .source-note {
   display: block;
   margin-top: 0.2rem;
