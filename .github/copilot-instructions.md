@@ -19,3 +19,7 @@
 - Budget is income minus mortgage. Monthly balance/savings is budget minus spending. Annual total is the prior total plus the current month's balance, starting from a user-provided opening amount for the year.
 - Future-month forecast values should be editable. Do not include the average-per-day metric in the dashboard.
 - Before selecting a dashboard framework or adding dependencies, verify the choice against the existing project and the requested scope.
+
+## UX/UI
+
+- Do not use · or other AI-slop or non-standard characters in the dashboard. Use standard ASCII characters for all text and labels.

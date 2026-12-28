@@ -35,7 +35,7 @@
     <main>
       <div class="page-heading">
         <div>
-          <p class="eyebrow">{{ year }} · {{ selected_title }}</p>
+          <p class="eyebrow">{{ year }} {{ selected_title }}</p>
           <h1>Spending overview</h1>
         </div>
         {% if is_forecast %}
@@ -175,15 +175,15 @@
 
       <section class="cards" id="financial-summary" aria-label="Financial summary">
         <article class="card">
-          <span class="card-label">{{ salary_labels[0] }}{{ " · monthly default" if not month else "" }}</span>
+          <span class="card-label">{{ salary_labels[0] }}{{ " monthly default" if not month else "" }}</span>
           <strong>{{ format_minor(summary_salary_one) }}</strong>
         </article>
         <article class="card">
-          <span class="card-label">{{ salary_labels[1] }}{{ " · monthly default" if not month else "" }}</span>
+          <span class="card-label">{{ salary_labels[1] }}{{ " monthly default" if not month else "" }}</span>
           <strong>{{ format_minor(summary_salary_two) }}</strong>
         </article>
         <article class="card">
-          <span class="card-label">{{ mortgage_label }}{{ " · monthly default" if not month else "" }}</span>
+          <span class="card-label">{{ mortgage_label }}{{ " monthly default" if not month else "" }}</span>
           <strong>{{ format_minor(summary_mortgage) }}</strong>
         </article>
         <article class="card">
@@ -202,7 +202,7 @@
             <strong>{{ format_minor(year_balance) }}</strong>
           </article>
           <article class="card">
-            <span class="card-label">Cumulative savings · {{ selected_title }}</span>
+            <span class="card-label">Cumulative savings {{ selected_title }}</span>
             <strong>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</strong>
           </article>
         {% else %}
@@ -245,7 +245,7 @@
       <section class="panel" id="spending-breakdown">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">{{ selected_title }} · {{ year }}</p>
+            <p class="eyebrow">{{ selected_title }} {{ year }}</p>
             <h2>Spending by category and priority</h2>
           </div>
           {% if not month %}<span class="subtle">Actual imported transactions</span>{% endif %}
