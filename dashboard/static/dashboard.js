@@ -23,6 +23,36 @@ if (spendingChartPanel) {
   const chartTargets = spendingChartPanel.querySelectorAll(
     "[data-chart-category]",
   );
+  const priorityChart = spendingChartPanel.querySelector(".priority-chart");
+  const zeroLine = priorityChart.querySelector(".priority-chart-zero-line");
+
+  if (zeroLine) {
+    const chartTracks = priorityChart.querySelectorAll(".diverging-track");
+    const firstTrack = chartTracks[0];
+    const lastTrack = chartTracks[chartTracks.length - 1];
+    const positionZeroLine = () => {
+      const chartBounds = priorityChart.getBoundingClientRect();
+      const firstTrackBounds = firstTrack.getBoundingClientRect();
+      const lastTrackBounds = lastTrack.getBoundingClientRect();
+      const zeroPosition = Number.parseFloat(
+        window
+          .getComputedStyle(firstTrack)
+          .getPropertyValue("--zero-position"),
+      );
+      zeroLine.style.left = `${
+        firstTrackBounds.left -
+        chartBounds.left +
+        (firstTrackBounds.width * zeroPosition) / 100
+      }px`;
+      zeroLine.style.top = `${firstTrackBounds.top - chartBounds.top}px`;
+      zeroLine.style.height = `${
+        lastTrackBounds.bottom - firstTrackBounds.top
+      }px`;
+    };
+
+    positionZeroLine();
+    window.addEventListener("resize", positionZeroLine);
+  }
 
   function getChartTarget(target) {
     return target instanceof Element

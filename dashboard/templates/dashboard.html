@@ -302,11 +302,13 @@
                 <div class="priority-chart-axis" aria-hidden="true">
                   <span></span>
                   <div class="priority-chart-axis-track" style="--zero-position: {{ chart_zero_position }}%">
-                    {% if has_negative_chart_values %}<span>Negative</span>{% else %}<span></span>{% endif %}
-                    <span>0</span><span>Positive</span>
+                    {% if has_negative_chart_values %}<span>0</span>{% endif %}
                   </div>
                   <span class="priority-chart-net-label">Net</span>
                 </div>
+                {% if has_negative_chart_values %}
+                  <span class="priority-chart-zero-line" aria-hidden="true" style="--zero-position: {{ chart_zero_position }}%"></span>
+                {% endif %}
                 {% for group in spending_chart %}
                   <div class="priority-row">
                     <span class="priority-label">{{ group.priority }}</span>
@@ -318,7 +320,6 @@
                           {% endfor %}
                         </div>
                       {% endif %}
-                      <span class="diverging-zero" aria-hidden="true"></span>
                       <div class="diverging-stack positive-stack" style="width: {{ group.positive_width }}%">
                         {% for segment in group.positive_segments %}
                           <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>

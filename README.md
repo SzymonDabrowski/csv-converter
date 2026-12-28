@@ -87,10 +87,11 @@ python dashboard_app.py --database "C:\Users\you\Finance\dashboard.sqlite3" --po
 The dashboard offers year and month views, a category-by-priority spending
 matrix, and spending charts. The month view stacks category spending by
 priority in a horizontal diverging chart: positive amounts extend right,
-negative amounts left, and each row shows net spending. Use the chart option
-to show empty categories in both the matrix and chart. The year view charts
-monthly spending and cumulative savings. A
-monthly balance table shows actual and forecast values, with forecast months
+negative amounts left, and each row shows net spending. When a month has
+negative amounts, a zero label and guide line mark the change in direction.
+Use the chart option to show empty categories in both the matrix and chart. The
+year view charts monthly spending and cumulative savings. A monthly balance
+table shows actual and forecast values, with forecast months
 marked separately. Enter two salary defaults and a mortgage; month-specific
 values can override them. The summary labels default to Dorotka, Szymon, and
 Kredyt. Each year has an opening amount and monthly spending forecast. The

@@ -375,6 +375,7 @@ h3 {
 }
 
 .priority-chart {
+  position: relative;
   display: grid;
   gap: 0.65rem;
   padding: 0.5rem 0.1rem;
@@ -409,21 +410,9 @@ h3 {
 .priority-chart-axis-track span {
   position: absolute;
   top: 0;
-  white-space: nowrap;
-}
-
-.priority-chart-axis-track span:first-child {
-  right: calc(100% - var(--zero-position));
-  text-align: right;
-}
-
-.priority-chart-axis-track span:nth-child(2) {
   left: var(--zero-position);
   transform: translateX(-50%);
-}
-
-.priority-chart-axis-track span:last-child {
-  left: var(--zero-position);
+  white-space: nowrap;
 }
 
 .chart-filter {
@@ -506,15 +495,15 @@ h3 {
   outline-offset: -2px;
 }
 
-.diverging-zero {
+.priority-chart-zero-line {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: 0;
-  bottom: 0;
-  left: var(--zero-position);
-  transform: translateX(-0.5px);
+  left: 0;
+  height: 100%;
   width: 1px;
   background: #52635a;
+  pointer-events: none;
 }
 
 .chart-legend {
