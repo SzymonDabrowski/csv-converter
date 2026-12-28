@@ -1,6 +1,13 @@
 :root {
+  --font-size-compact: 0.7rem;
+  --font-size-small: 0.75rem;
+  --font-size-body: 0.875rem;
+  --font-size-heading: 1.25rem;
+  --font-size-large: 1.5rem;
+  --font-size-display: clamp(1.75rem, 3vw, 2.25rem);
+
   color-scheme: light;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: "Segoe UI", sans-serif;
   color: #1b2b25;
   background: #f3f6f3;
   font-synthesis: none;
@@ -31,8 +38,8 @@ body {
 
 .brand {
   color: #173c2c;
-  font-size: 1.08rem;
-  font-weight: 750;
+  font-size: var(--font-size-heading);
+  font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -69,8 +76,8 @@ label {
   display: grid;
   gap: 0.35rem;
   color: #52635a;
-  font-size: 0.82rem;
-  font-weight: 650;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
 input,
@@ -153,7 +160,7 @@ button:hover {
 .duplicate-review-actions button {
   min-height: 1.9rem;
   padding: 0.3rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .transaction-review {
@@ -162,8 +169,8 @@ button:hover {
 
 .duplicate-kept-message {
   color: #1e6b49;
-  font-size: 0.78rem;
-  font-weight: 650;
+  font-size: var(--font-size-small);
+  font-weight: 600;
 }
 
 main {
@@ -193,13 +200,13 @@ p {
 
 h1 {
   margin-bottom: 0;
-  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  font-size: var(--font-size-display);
   letter-spacing: -0.035em;
 }
 
 h2 {
   margin-bottom: 0;
-  font-size: 1.18rem;
+  font-size: var(--font-size-heading);
 }
 
 h3 {
@@ -209,15 +216,15 @@ h3 {
 .eyebrow {
   margin-bottom: 0.35rem;
   color: #587466;
-  font-size: 0.75rem;
-  font-weight: 750;
+  font-size: var(--font-size-small);
+  font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
 .subtle {
   color: #718078;
-  font-size: 0.86rem;
+  font-size: var(--font-size-body);
 }
 
 .cards {
@@ -245,13 +252,13 @@ h3 {
 
 .card-label {
   color: #65756c;
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
 .card strong {
   color: #173c2c;
-  font-size: 1.45rem;
+  font-size: var(--font-size-large);
   font-variant-numeric: tabular-nums;
 }
 
@@ -293,7 +300,7 @@ h3 {
   gap: 0.3rem;
   min-width: 0;
   color: #52635a;
-  font-size: 0.69rem;
+  font-size: var(--font-size-compact);
   text-decoration: none;
 }
 
@@ -337,7 +344,7 @@ h3 {
 
 .matrix {
   min-width: 640px;
-  font-size: 0.8rem;
+  font-size: var(--font-size-body);
 }
 
 .matrix th,
@@ -347,14 +354,14 @@ h3 {
 
 .matrix tbody th,
 .matrix tfoot th {
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .matrix tfoot th,
 .matrix tfoot td {
   border-top: 2px solid #aebdb2;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .category-dot,
@@ -387,7 +394,7 @@ h3 {
   justify-content: flex-end;
   gap: 0.4rem;
   margin-bottom: 0.2rem;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
 }
 
@@ -409,7 +416,7 @@ h3 {
   overflow: hidden;
   max-width: 100%;
   color: #64746b;
-  font-size: 0.68rem;
+  font-size: var(--font-size-compact);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -438,7 +445,7 @@ h3 {
 
 .priority-label {
   color: #52635a;
-  font-size: 0.68rem;
+  font-size: var(--font-size-compact);
   line-height: 1.2;
 }
 
@@ -448,7 +455,7 @@ h3 {
   gap: 0.4rem 0.8rem;
   margin-top: 0.8rem;
   color: #59685f;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .balance-chart-wrap {
@@ -555,7 +562,7 @@ h3 {
 .bulk-review-feedback {
   flex-basis: 100%;
   color: #52635a;
-  font-size: 0.86rem;
+  font-size: var(--font-size-body);
 }
 
 .bulk-review-feedback.error {
@@ -584,12 +591,12 @@ h3 {
 .review-actions button {
   min-height: 2rem;
   padding: 0.35rem 0.55rem;
-  font-size: 0.78rem;
+  font-size: var(--font-size-small);
 }
 
 .review-error {
   color: #a93630;
-  font-size: 0.78rem;
+  font-size: var(--font-size-small);
 }
 
 .review-completion-cell {
@@ -631,7 +638,7 @@ h3 {
   display: block;
   margin-top: 0.2rem;
   color: #718078;
-  font-size: 0.74rem;
+  font-size: var(--font-size-small);
 }
 
 .sr-only {
@@ -653,7 +660,7 @@ h3 {
 
 .breakdown-line {
   margin-bottom: 0.3rem;
-  font-size: 0.88rem;
+  font-size: var(--font-size-body);
 }
 
 .breakdown-line strong {
@@ -682,7 +689,7 @@ h3 {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.86rem;
+  font-size: var(--font-size-body);
   text-align: left;
 }
 
@@ -695,8 +702,8 @@ td {
 
 th {
   color: #65756c;
-  font-size: 0.75rem;
-  font-weight: 750;
+  font-size: var(--font-size-small);
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -710,7 +717,7 @@ th {
   display: inline-flex;
   border-radius: 99px;
   padding: 0.3rem 0.55rem;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -777,7 +784,7 @@ code {
 footer {
   padding: 0.5rem 0;
   color: #718078;
-  font-size: 0.8rem;
+  font-size: var(--font-size-body);
 }
 
 @media (max-width: 760px) {
@@ -801,13 +808,5 @@ footer {
 
   .year-chart {
     gap: 0.2rem;
-  }
-
-  .chart-column {
-    font-size: 0.6rem;
-  }
-
-  .chart-value {
-    font-size: 0.55rem;
   }
 }
