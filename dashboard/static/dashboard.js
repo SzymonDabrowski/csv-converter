@@ -115,6 +115,26 @@ function showBulkReviewFeedback(section, message, isError = false) {
   feedback.hidden = false;
 }
 
+function updateBulkFieldHighlight(field) {
+  const missing = !field.value;
+  field.classList.toggle("bulk-review-missing", missing);
+  if (missing) {
+    field.setAttribute("aria-invalid", "true");
+  } else {
+    field.removeAttribute("aria-invalid");
+  }
+  return missing;
+}
+
+function clearBulkFieldHighlights(row) {
+  row
+    .querySelectorAll(".classify-form select.bulk-review-missing")
+    .forEach((field) => {
+      field.classList.remove("bulk-review-missing");
+      field.removeAttribute("aria-invalid");
+    });
+}
+
 async function submitBulkAmbiguousReview(button) {
   const section = button.closest("#ambiguous-review");
   const action = button.dataset.bulkAction;
@@ -128,15 +148,39 @@ async function submitBulkAmbiguousReview(button) {
   }));
 
   if (action === "classify") {
-    decisions = selectedRows.map((row) => ({
-      id: row.querySelector(".ambiguous-select").value,
-      category: row.querySelector(".classify-form [name='category']").value,
-      priority: row.querySelector(".classify-form [name='priority']").value,
-    }));
+    const missingFields = [];
+    decisions = selectedRows.map((row) => {
+      const categoryField = row.querySelector(
+        ".classify-form [name='category']",
+      );
+      const priorityField = row.querySelector(
+        ".classify-form [name='priority']",
+      );
+      if (updateBulkFieldHighlight(categoryField)) {
+        missingFields.push(categoryField);
+      }
+      if (updateBulkFieldHighlight(priorityField)) {
+        missingFields.push(priorityField);
+      }
+      return {
+        id: row.querySelector(".ambiguous-select").value,
+        category: categoryField.value,
+        priority: priorityField.value,
+      };
+    });
     const readyDecisions = decisions.filter(
       (decision) => decision.category && decision.priority,
     );
     incompleteCount = decisions.length - readyDecisions.length;
+    if (missingFields.length) {
+      missingFields[0].focus();
+      missingFields[0].scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "center",
+      });
+    }
     if (readyDecisions.length === 0) {
       showBulkReviewFeedback(
         section,
@@ -259,7 +303,16 @@ document.addEventListener("change", (event) => {
   if (event.target.id === "select-all-ambiguous") {
     section.querySelectorAll(".ambiguous-select").forEach((checkbox) => {
       checkbox.checked = event.target.checked;
+      if (!event.target.checked) {
+        clearBulkFieldHighlights(checkbox.closest("tr"));
+      }
     });
+  }
+  if (event.target.matches(".classify-form select")) {
+    updateBulkFieldHighlight(event.target);
+  }
+  if (event.target.matches(".ambiguous-select") && !event.target.checked) {
+    clearBulkFieldHighlights(event.target.closest("tr"));
   }
   if (
     event.target.id === "select-all-ambiguous" ||
