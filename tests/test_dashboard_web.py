@@ -61,7 +61,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'data-empty-category="true"', response.data)
         self.assertIn(b'<tr data-empty-category="false">', response.data)
         self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
-        self.assertIn(b'<span data-empty-category="true" hidden>', response.data)
+        self.assertIn(b'data-empty-category="true" hidden', response.data)
         self.assertIn(b">AGD</span>", response.data)
         self.assertIn(b">Pies</span>", response.data)
         self.assertIn(b"Cumulative savings", response.data)
@@ -82,7 +82,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="priority-chart"', response.data)
         self.assertIn(b'class="matrix"', response.data)
         self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
-        self.assertIn(b'<span data-empty-category="true" hidden>', response.data)
+        self.assertIn(b'data-empty-category="true" hidden', response.data)
         self.assertIn(b">AGD</span>", response.data)
         self.assertIn(b">Jedzenie</span>", response.data)
         self.assertIn(b">Pies</span>", response.data)
@@ -103,6 +103,11 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="diverging-stack negative-stack"', response.data)
         self.assertIn(b'class="diverging-stack positive-stack"', response.data)
         self.assertIn(b'style="--zero-position: 33.33%"', response.data)
+        self.assertIn(b'data-chart-category="AGD"', response.data)
+        self.assertIn(
+            b'data-chart-detail="AGD: Essential: -4,00 z\xc5\x82"', response.data
+        )
+        self.assertIn(b'class="chart-hover-detail" role="status"', response.data)
         self.assertIn('title="Jedzenie: 10,00 zł"'.encode("utf-8"), response.data)
         self.assertIn('title="AGD: -4,00 zł"'.encode("utf-8"), response.data)
         self.assertIn(

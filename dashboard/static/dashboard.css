@@ -499,6 +499,13 @@ h3 {
   height: 100%;
 }
 
+.diverging-segment:focus-visible {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid #17231c;
+  outline-offset: -2px;
+}
+
 .diverging-zero {
   position: absolute;
   z-index: 1;
@@ -517,6 +524,41 @@ h3 {
   margin-top: 0.8rem;
   color: #59685f;
   font-size: var(--font-size-small);
+}
+
+[data-chart-category] {
+  transition:
+    opacity 120ms ease,
+    filter 120ms ease;
+}
+
+.chart-legend [data-chart-category][tabindex="0"]:focus-visible {
+  border-radius: 0.2rem;
+  outline: 2px solid #17231c;
+  outline-offset: 2px;
+}
+
+.priority-chart-panel.is-category-highlighted .priority-chart-axis,
+.priority-chart-panel.is-category-highlighted .priority-label,
+.priority-chart-panel.is-category-highlighted .priority-total {
+  opacity: 0.25;
+}
+
+.priority-chart-panel.is-category-highlighted [data-chart-category] {
+  filter: grayscale(1);
+  opacity: 0.2;
+}
+
+.priority-chart-panel.is-category-highlighted [data-chart-category].is-active {
+  filter: none;
+  opacity: 1;
+}
+
+.chart-hover-detail {
+  margin: 0.35rem 0 0;
+  color: #3e4f46;
+  font-size: var(--font-size-small);
+  font-weight: 600;
 }
 
 .balance-chart-wrap {

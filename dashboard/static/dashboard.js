@@ -17,6 +17,77 @@ if (importDialog) {
   });
 }
 
+const spendingChartPanel = document.querySelector(".priority-chart-panel");
+if (spendingChartPanel) {
+  const chartDetail = spendingChartPanel.querySelector(".chart-hover-detail");
+  const chartTargets = spendingChartPanel.querySelectorAll(
+    "[data-chart-category]",
+  );
+
+  function getChartTarget(target) {
+    return target instanceof Element
+      ? target.closest("[data-chart-category]")
+      : null;
+  }
+
+  function activateChartCategory(target) {
+    const category = target.dataset.chartCategory;
+    spendingChartPanel.classList.add("is-category-highlighted");
+    chartTargets.forEach((chartTarget) => {
+      chartTarget.classList.toggle(
+        "is-active",
+        chartTarget.dataset.chartCategory === category,
+      );
+    });
+    chartDetail.textContent = target.dataset.chartDetail;
+    chartDetail.hidden = false;
+  }
+
+  function clearChartCategory() {
+    spendingChartPanel.classList.remove("is-category-highlighted");
+    chartTargets.forEach((chartTarget) =>
+      chartTarget.classList.remove("is-active"),
+    );
+    chartDetail.textContent = "";
+    chartDetail.hidden = true;
+  }
+
+  function handleChartExit(event) {
+    const currentTarget = getChartTarget(event.target);
+    if (!currentTarget) {
+      return;
+    }
+    const nextTarget = getChartTarget(event.relatedTarget);
+    if (
+      nextTarget &&
+      nextTarget.dataset.chartCategory ===
+        currentTarget.dataset.chartCategory
+    ) {
+      return;
+    }
+    if (nextTarget) {
+      activateChartCategory(nextTarget);
+    } else {
+      clearChartCategory();
+    }
+  }
+
+  spendingChartPanel.addEventListener("pointerover", (event) => {
+    const target = getChartTarget(event.target);
+    if (target) {
+      activateChartCategory(target);
+    }
+  });
+  spendingChartPanel.addEventListener("pointerout", handleChartExit);
+  spendingChartPanel.addEventListener("focusin", (event) => {
+    const target = getChartTarget(event.target);
+    if (target) {
+      activateChartCategory(target);
+    }
+  });
+  spendingChartPanel.addEventListener("focusout", handleChartExit);
+}
+
 function createCompletionCell(row, message) {
   const cell = document.createElement("td");
   cell.className = "review-completion-cell";

@@ -298,7 +298,7 @@
                 <input id="show-empty-categories" type="checkbox">
                 Show categories with no transactions
               </label>
-              <div class="priority-chart" role="img" aria-label="Positive and negative category amounts by priority; totals show net spending">
+              <div class="priority-chart" role="group" aria-label="Positive and negative category amounts by priority; totals show net spending">
                 <div class="priority-chart-axis" aria-hidden="true">
                   <span></span>
                   <div class="priority-chart-axis-track" style="--zero-position: {{ chart_zero_position }}%">
@@ -314,14 +314,14 @@
                       {% if group.negative_segments %}
                         <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
                           {% for segment in group.negative_segments %}
-                            <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                            <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
                           {% endfor %}
                         </div>
                       {% endif %}
                       <span class="diverging-zero" aria-hidden="true"></span>
                       <div class="diverging-stack positive-stack" style="width: {{ group.positive_width }}%">
                         {% for segment in group.positive_segments %}
-                          <span class="diverging-segment" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                          <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
                         {% endfor %}
                       </div>
                     </div>
@@ -329,9 +329,10 @@
                   </div>
                 {% endfor %}
               </div>
+              <p class="chart-hover-detail" role="status" aria-live="polite" hidden></p>
               <div class="chart-legend">
                 {% for category in chart_categories %}
-                  <span data-empty-category="{{ 'true' if category.empty else 'false' }}"{% if category.empty %} hidden{% endif %}><i style="background: {{ category.color }}"></i>{{ category.category }}</span>
+                  <span data-empty-category="{{ 'true' if category.empty else 'false' }}"{% if category.empty %} hidden{% else %} tabindex="0"{% endif %} data-chart-category="{{ category.category }}" data-chart-detail="{{ category.category }}: {{ format_minor(category.total_minor) }}"><i style="background: {{ category.color }}"></i>{{ category.category }}</span>
                 {% endfor %}
               </div>
             </div>
