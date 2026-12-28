@@ -165,6 +165,35 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(response.get_json(), {"status": "ignored"})
         self.assertEqual(list_pending_ambiguous(self.database_path), [])
 
+    def test_async_classification_returns_updated_dashboard(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tTo classify\n",
+            "",
+            ["bank.csv"],
+        )
+        ambiguous = list_pending_ambiguous(self.database_path)[0]
+
+        response = self.client.post(
+            "/ambiguous/{}".format(ambiguous.id),
+            data={
+                "action": "classify",
+                "category": "Jedzenie",
+                "priority": "Essential",
+                "year": "2026",
+                "month": "11",
+            },
+            headers={"X-Requested-With": "XMLHttpRequest"},
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"To classify", response.data)
+        self.assertIn(b"10,00", response.data)
+        self.assertNotIn(b"Ambiguous transactions", response.data)
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
+
     def test_invalid_original_upload_shows_error_without_converter_run(self):
         response = self.client.post(
             "/import",

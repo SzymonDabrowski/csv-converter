@@ -45,7 +45,7 @@
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-          <section class="messages" aria-live="polite">
+          <section class="messages" id="flash-messages" aria-live="polite">
             {% for category, message in messages %}
               <p class="message {{ category }}">{{ message }}</p>
             {% endfor %}
@@ -91,7 +91,7 @@
               </thead>
               <tbody>
                 {% for item in pending_ambiguous %}
-                  <tr>
+                  <tr id="ambiguous-row-{{ item.id }}">
                     <td>{{ item.transaction_date[8:10] }}.{{ item.transaction_date[5:7] }}.{{ item.transaction_date[:4] }}</td>
                     <td>{{ item.provisional_category }}</td>
                     <td class="numeric">{{ format_minor(item.amount_minor) }}</td>
@@ -117,6 +117,7 @@
                             {% endfor %}
                           </select>
                           <button type="submit">Add transaction</button>
+                          <span class="review-error" role="status" hidden></span>
                         </form>
                         <form class="ignore-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
                           <input type="hidden" name="action" value="ignore">
@@ -135,7 +136,7 @@
         </section>
       {% endif %}
 
-      <section class="cards" aria-label="Financial summary">
+      <section class="cards" id="financial-summary" aria-label="Financial summary">
         <article class="card">
           <span class="card-label">{{ salary_labels[0] }}{{ " · monthly default" if not month else "" }}</span>
           <strong>{{ format_minor(summary_salary_one) }}</strong>
@@ -182,7 +183,7 @@
       </section>
 
       {% if not month %}
-      <section class="panel">
+      <section class="panel" id="monthly-spending">
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ year }}</p>
@@ -204,7 +205,7 @@
       </section>
       {% endif %}
 
-      <section class="panel">
+      <section class="panel" id="spending-breakdown">
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ selected_title }} · {{ year }}</p>
@@ -267,7 +268,7 @@
         {% endif %}
       </section>
 
-      <section class="panel">
+      <section class="panel" id="cumulative-savings">
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ year }}</p>
@@ -305,7 +306,7 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="transactions">
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ selected_title }}</p>
