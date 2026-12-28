@@ -33,6 +33,7 @@ from dashboard.store import (
     list_transactions,
     parse_amount,
     resolve_ambiguous,
+    resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
 )
 
@@ -374,6 +375,54 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             "success",
         )
         return redirect(url_for("index"))
+
+    @app.post("/ambiguous/bulk")
+    def review_ambiguous_bulk():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify(error="Provide a bulk ambiguous-transaction decision."), 400
+
+        action = payload.get("action")
+        selections = payload.get("decisions")
+        if action not in ("classify", "ignore"):
+            return (
+                jsonify(error="Choose whether to accept or ignore the selected rows."),
+                400,
+            )
+        if not isinstance(selections, list) or not selections:
+            return jsonify(error="Select at least one ambiguous transaction."), 400
+
+        decisions = []
+        for selection in selections:
+            if not isinstance(selection, dict):
+                return jsonify(error="Invalid ambiguous-transaction selection."), 400
+            ambiguous_id = selection.get("id")
+            if not isinstance(ambiguous_id, str) or not ambiguous_id:
+                return jsonify(error="Invalid ambiguous-transaction selection."), 400
+
+            category = selection.get("category")
+            transaction_priority = selection.get("priority")
+            if action == "classify" and (
+                not isinstance(category, str)
+                or not category
+                or not isinstance(transaction_priority, str)
+                or not transaction_priority
+            ):
+                return (
+                    jsonify(
+                        error="Choose a category and priority for each accepted row."
+                    ),
+                    400,
+                )
+            decisions.append((ambiguous_id, action, category, transaction_priority))
+
+        try:
+            resolved_ids = resolve_ambiguous_bulk(
+                app.config["DATABASE_PATH"], decisions
+            )
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        return jsonify(status=action, resolved_ids=resolved_ids)
 
     @app.post("/ambiguous/<ambiguous_id>")
     def review_ambiguous(ambiguous_id: str):

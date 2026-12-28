@@ -461,6 +461,53 @@ h3 {
   min-width: 860px;
 }
 
+.bulk-review-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+}
+
+.bulk-select-all {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bulk-select-all input,
+.ambiguous-select {
+  min-height: auto;
+  padding: 0;
+  accent-color: #1e6b49;
+}
+
+.bulk-review-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bulk-review-buttons button {
+  min-height: 2rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.bulk-review-buttons button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.bulk-review-feedback {
+  flex-basis: 100%;
+  color: #52635a;
+  font-size: 0.86rem;
+}
+
+.bulk-review-feedback.error {
+  color: #a93630;
+}
+
 .review-actions,
 .classify-form {
   display: flex;

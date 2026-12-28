@@ -92,6 +92,191 @@ function dashboardError(refreshedDocument, fallback) {
   return message ? message.textContent : fallback;
 }
 
+function updateBulkReviewControls(section) {
+  const checkboxes = Array.from(section.querySelectorAll(".ambiguous-select"));
+  const selected = checkboxes.filter((checkbox) => checkbox.checked);
+  const selectAll = section.querySelector("#select-all-ambiguous");
+  const count = section.querySelector("#bulk-review-count");
+
+  count.textContent = `${selected.length} selected`;
+  selectAll.checked = checkboxes.length > 0 && selected.length === checkboxes.length;
+  selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+  section
+    .querySelectorAll("[data-bulk-action]")
+    .forEach((button) => {
+      button.disabled = selected.length === 0;
+    });
+}
+
+function showBulkReviewFeedback(section, message, isError = false) {
+  const feedback = section.querySelector("#bulk-review-feedback");
+  feedback.textContent = message;
+  feedback.classList.toggle("error", isError);
+  feedback.hidden = false;
+}
+
+async function submitBulkAmbiguousReview(button) {
+  const section = button.closest("#ambiguous-review");
+  const action = button.dataset.bulkAction;
+  const selectedRows = Array.from(
+    section.querySelectorAll(".ambiguous-select:checked"),
+  ).map((checkbox) => checkbox.closest("tr"));
+  let rowsToResolve = selectedRows;
+  let incompleteCount = 0;
+  let decisions = selectedRows.map((row) => ({
+    id: row.querySelector(".ambiguous-select").value,
+  }));
+
+  if (action === "classify") {
+    decisions = selectedRows.map((row) => ({
+      id: row.querySelector(".ambiguous-select").value,
+      category: row.querySelector(".classify-form [name='category']").value,
+      priority: row.querySelector(".classify-form [name='priority']").value,
+    }));
+    const readyDecisions = decisions.filter(
+      (decision) => decision.category && decision.priority,
+    );
+    incompleteCount = decisions.length - readyDecisions.length;
+    if (readyDecisions.length === 0) {
+      showBulkReviewFeedback(
+        section,
+        "Choose a category and priority for at least one selected row.",
+        true,
+      );
+      return;
+    }
+    decisions = readyDecisions;
+    const readyIds = new Set(readyDecisions.map((decision) => decision.id));
+    rowsToResolve = selectedRows.filter((row) =>
+      readyIds.has(row.querySelector(".ambiguous-select").value),
+    );
+  }
+
+  const scrollPosition = window.scrollY;
+  const toolbarButtons = Array.from(
+    section.querySelectorAll("[data-bulk-action]"),
+  );
+  const selectAll = section.querySelector("#select-all-ambiguous");
+  const disabledStates = [
+    ...toolbarButtons.map((control) => [control, control.disabled]),
+    [selectAll, selectAll.disabled],
+    ...rowsToResolve.flatMap((row) =>
+      Array.from(row.querySelectorAll("button, input, select")).map(
+        (control) => [control, control.disabled],
+      ),
+    ),
+  ];
+  disabledStates.forEach(([control]) => {
+    control.disabled = true;
+  });
+
+  try {
+    const response = await fetch(button.dataset.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, decisions }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not review selected transactions.");
+    }
+
+    const resolvedIds = new Set(result.resolved_ids);
+    const resolvedRows = rowsToResolve.filter((row) =>
+      resolvedIds.has(row.querySelector(".ambiguous-select").value),
+    );
+    if (resolvedRows.length !== rowsToResolve.length) {
+      throw new Error("Some selected transactions were not updated.");
+    }
+
+    let refreshError = null;
+    if (action === "classify") {
+      try {
+        const dashboardResponse = await fetch(window.location.href);
+        if (!dashboardResponse.ok) {
+          throw new Error("Dashboard refresh failed.");
+        }
+        const refreshedDocument = new DOMParser().parseFromString(
+          await dashboardResponse.text(),
+          "text/html",
+        );
+        updateClassifiedDashboard(refreshedDocument);
+      } catch (error) {
+        refreshError = error;
+      }
+    }
+
+    const pendingBadge = section.querySelector(".section-heading .badge");
+    const pendingCount = Number.parseInt(pendingBadge.textContent, 10);
+    const remainingCount = Math.max(0, pendingCount - resolvedRows.length);
+    pendingBadge.textContent = `${remainingCount} pending`;
+
+    const actionLabel = action === "ignore" ? "ignored" : "accepted";
+    let message = `${resolvedRows.length} selected transaction(s) ${actionLabel}.`;
+    if (incompleteCount) {
+      message += ` ${incompleteCount} row(s) remain pending; choose both category and priority to accept them.`;
+    }
+    if (refreshError) {
+      message += " Reload the page to refresh dashboard totals.";
+    }
+    showBulkReviewFeedback(section, message, Boolean(refreshError));
+
+    const completionMessage =
+      action === "ignore"
+        ? "Ambiguous transaction marked ignored."
+        : "Ambiguous transaction classified and added.";
+    await Promise.all(
+      resolvedRows.map((row) =>
+        collapseRow(row, completionMessage, scrollPosition),
+      ),
+    );
+    disabledStates.forEach(([control, wasDisabled]) => {
+      control.disabled = wasDisabled;
+    });
+    if (remainingCount === 0) {
+      section.remove();
+    } else {
+      updateBulkReviewControls(section);
+    }
+  } catch (error) {
+    showBulkReviewFeedback(section, error.message, true);
+    disabledStates.forEach(([control, wasDisabled]) => {
+      control.disabled = wasDisabled;
+    });
+  }
+}
+
+const ambiguousReviewSection = document.querySelector("#ambiguous-review");
+if (ambiguousReviewSection) {
+  updateBulkReviewControls(ambiguousReviewSection);
+}
+
+document.addEventListener("change", (event) => {
+  const section = event.target.closest("#ambiguous-review");
+  if (!section) {
+    return;
+  }
+  if (event.target.id === "select-all-ambiguous") {
+    section.querySelectorAll(".ambiguous-select").forEach((checkbox) => {
+      checkbox.checked = event.target.checked;
+    });
+  }
+  if (
+    event.target.id === "select-all-ambiguous" ||
+    event.target.matches(".ambiguous-select")
+  ) {
+    updateBulkReviewControls(section);
+  }
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-bulk-action]");
+  if (!button) {
+    return;
+  }
+  await submitBulkAmbiguousReview(button);
+});
+
 document.addEventListener("submit", async (event) => {
   const form = event.target.closest(
     "form.ignore-form, form.classify-form, form.duplicate-review-form",

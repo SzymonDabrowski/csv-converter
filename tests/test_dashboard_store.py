@@ -16,6 +16,7 @@ from dashboard.store import (
     list_pending_ambiguous,
     list_transactions,
     resolve_ambiguous,
+    resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
 )
 
@@ -190,6 +191,86 @@ class DashboardStoreTests(unittest.TestCase):
 
         self.assertTrue(resolve_ambiguous(self.database_path, ambiguous.id, "ignore"))
         self.assertEqual(list_pending_ambiguous(self.database_path), [])
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_bulk_classifies_selected_rows_with_their_individual_values(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "21.11.2026\tAmbiguous\t=\t5,00\tFirst\n"
+            "22.11.2026\tAmbiguous\t=\t6,00\tSecond\n"
+            "23.11.2026\tAmbiguous\t=\t7,00\tLeave pending\n",
+            "",
+            ["bank-export.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+        decisions = [
+            (pending[0].id, "classify", "Jedzenie", "Essential"),
+            (pending[1].id, "classify", "Transport", "Nice to have"),
+        ]
+
+        resolved = resolve_ambiguous_bulk(self.database_path, decisions)
+
+        self.assertEqual(resolved, [pending[0].id, pending[1].id])
+        remaining = list_pending_ambiguous(self.database_path)
+        self.assertEqual([row.description for row in remaining], ["Leave pending"])
+        transactions = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(
+            [(row.description, row.category, row.priority) for row in transactions],
+            [
+                ("First", "Jedzenie", "Essential"),
+                ("Second", "Transport", "Nice to have"),
+            ],
+        )
+
+    def test_bulk_ignore_resolves_only_selected_rows(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "21.11.2026\tAmbiguous\t=\t5,00\tFirst\n"
+            "22.11.2026\tAmbiguous\t=\t6,00\tSecond\n"
+            "23.11.2026\tAmbiguous\t=\t7,00\tLeave pending\n",
+            "",
+            ["bank-export.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+
+        resolved = resolve_ambiguous_bulk(
+            self.database_path,
+            [
+                (pending[0].id, "ignore", None, None),
+                (pending[1].id, "ignore", None, None),
+            ],
+        )
+
+        self.assertEqual(resolved, [pending[0].id, pending[1].id])
+        self.assertEqual(
+            [row.description for row in list_pending_ambiguous(self.database_path)],
+            ["Leave pending"],
+        )
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_bulk_classification_rolls_back_if_a_decision_is_invalid(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "21.11.2026\tAmbiguous\t=\t5,00\tFirst\n"
+            "22.11.2026\tAmbiguous\t=\t6,00\tSecond\n",
+            "",
+            ["bank-export.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+
+        with self.assertRaisesRegex(ValueError, "valid transaction category"):
+            resolve_ambiguous_bulk(
+                self.database_path,
+                [
+                    (pending[0].id, "classify", "Jedzenie", "Essential"),
+                    (pending[1].id, "classify", "Invalid", "Essential"),
+                ],
+            )
+
+        self.assertEqual(len(list_pending_ambiguous(self.database_path)), 2)
         self.assertEqual(list_transactions(self.database_path, 2026), [])
 
     def test_clear_removes_imports_and_review_history_but_not_budget_settings(self):

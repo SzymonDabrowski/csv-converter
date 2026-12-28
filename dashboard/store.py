@@ -7,7 +7,7 @@ import uuid
 from collections import Counter
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from category import Category
 from priority import Priority
@@ -421,26 +421,107 @@ def list_pending_ambiguous(database_path: str) -> List[AmbiguousRow]:
     return [AmbiguousRow(*tuple(row)) for row in rows]
 
 
-def list_review_categories(database_path: str) -> List[str]:
+def _review_category_options(connection: sqlite3.Connection) -> Set[str]:
     categories = {
         item.value
         for item in Category
         if item not in (Category.NONE, Category.AMBIGUOUS, Category.IGNORED)
         and isinstance(item.value, str)
     }
+    rows = connection.execute("SELECT DISTINCT category FROM transactions").fetchall()
+    categories.update(row["category"] for row in rows if row["category"])
+    return categories
+
+
+def list_review_categories(database_path: str) -> List[str]:
     connection = connect(database_path)
     try:
-        rows = connection.execute(
-            "SELECT DISTINCT category FROM transactions ORDER BY category"
-        ).fetchall()
+        categories = _review_category_options(connection)
     finally:
         connection.close()
-    categories.update(row["category"] for row in rows if row["category"])
     return sorted(categories, key=str.casefold)
 
 
 def list_review_priorities() -> List[str]:
     return [item.value for item in Priority if isinstance(item.value, str)]
+
+
+def _resolve_ambiguous_in_connection(
+    connection: sqlite3.Connection,
+    ambiguous_id: str,
+    action: str,
+    category: Optional[str] = None,
+    priority: Optional[str] = None,
+    allowed_categories: Optional[Set[str]] = None,
+) -> bool:
+    if action not in ("classify", "ignore"):
+        raise ValueError("Choose whether to classify or ignore the ambiguous row.")
+
+    row = connection.execute(
+        "SELECT * FROM ambiguous_transactions " "WHERE id = ? AND status = 'pending'",
+        (ambiguous_id,),
+    ).fetchone()
+    if row is None:
+        return False
+
+    if action == "ignore":
+        connection.execute(
+            "UPDATE ambiguous_transactions SET status = 'ignored' WHERE id = ?",
+            (ambiguous_id,),
+        )
+        return True
+
+    if allowed_categories is None:
+        allowed_categories = _review_category_options(connection)
+    if category not in allowed_categories:
+        raise ValueError("Choose a valid transaction category.")
+    if priority not in list_review_priorities():
+        raise ValueError("Choose a valid transaction priority.")
+
+    fingerprint = _fingerprint(
+        row["transaction_date"],
+        category,
+        priority,
+        row["amount_minor"],
+        row["description"],
+    )
+    existing_count = connection.execute(
+        "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+        (fingerprint,),
+    ).fetchone()["count"]
+    if existing_count:
+        connection.execute(
+            "UPDATE transactions SET duplicate_candidate = 1 " "WHERE fingerprint = ?",
+            (fingerprint,),
+        )
+    connection.execute(
+        """
+        INSERT INTO transactions (
+            transaction_date, category, priority, amount_minor,
+            description, fingerprint, duplicate_candidate, source_file
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            row["transaction_date"],
+            category,
+            priority,
+            row["amount_minor"],
+            row["description"],
+            fingerprint,
+            int(existing_count > 0),
+            row["source_file"],
+        ),
+    )
+    connection.execute(
+        """
+        UPDATE ambiguous_transactions
+        SET status = 'classified', resolved_category = ?,
+            resolved_priority = ?
+        WHERE id = ?
+        """,
+        (category, priority, ambiguous_id),
+    )
+    return True
 
 
 def resolve_ambiguous(
@@ -450,89 +531,49 @@ def resolve_ambiguous(
     category: Optional[str] = None,
     priority: Optional[str] = None,
 ) -> bool:
-    if action not in ("classify", "ignore"):
-        raise ValueError("Choose whether to classify or ignore the ambiguous row.")
+    connection = connect(database_path)
+    try:
+        with connection:
+            return _resolve_ambiguous_in_connection(
+                connection, ambiguous_id, action, category, priority
+            )
+    finally:
+        connection.close()
+
+
+def resolve_ambiguous_bulk(
+    database_path: str,
+    decisions: Sequence[Tuple[str, str, Optional[str], Optional[str]]],
+) -> List[str]:
+    if not decisions:
+        raise ValueError("Select at least one ambiguous transaction.")
+
+    ambiguous_ids = [decision[0] for decision in decisions]
+    if len(set(ambiguous_ids)) != len(ambiguous_ids):
+        raise ValueError("A transaction can only be selected once.")
 
     connection = connect(database_path)
     try:
         with connection:
-            row = connection.execute(
-                "SELECT * FROM ambiguous_transactions "
-                "WHERE id = ? AND status = 'pending'",
-                (ambiguous_id,),
-            ).fetchone()
-            if row is None:
-                return False
-
-            if action == "ignore":
-                connection.execute(
-                    "UPDATE ambiguous_transactions SET status = 'ignored' WHERE id = ?",
-                    (ambiguous_id,),
-                )
-                return True
-
-            allowed_categories = {
-                item.value
-                for item in Category
-                if item not in (Category.NONE, Category.AMBIGUOUS, Category.IGNORED)
-                and isinstance(item.value, str)
-            }
-            category_rows = connection.execute(
-                "SELECT DISTINCT category FROM transactions"
-            ).fetchall()
-            allowed_categories.update(
-                item["category"] for item in category_rows if item["category"]
-            )
-            if category not in allowed_categories:
-                raise ValueError("Choose a valid transaction category.")
-            if priority not in list_review_priorities():
-                raise ValueError("Choose a valid transaction priority.")
-
-            fingerprint = _fingerprint(
-                row["transaction_date"],
-                category,
-                priority,
-                row["amount_minor"],
-                row["description"],
-            )
-            existing_count = connection.execute(
-                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-                (fingerprint,),
-            ).fetchone()["count"]
-            if existing_count:
-                connection.execute(
-                    "UPDATE transactions SET duplicate_candidate = 1 "
-                    "WHERE fingerprint = ?",
-                    (fingerprint,),
-                )
-            connection.execute(
-                """
-                INSERT INTO transactions (
-                    transaction_date, category, priority, amount_minor,
-                    description, fingerprint, duplicate_candidate, source_file
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    row["transaction_date"],
+            allowed_categories = None
+            resolved_ids = []
+            for ambiguous_id, action, category, transaction_priority in decisions:
+                if action == "classify" and allowed_categories is None:
+                    allowed_categories = _review_category_options(connection)
+                resolved = _resolve_ambiguous_in_connection(
+                    connection,
+                    ambiguous_id,
+                    action,
                     category,
-                    priority,
-                    row["amount_minor"],
-                    row["description"],
-                    fingerprint,
-                    int(existing_count > 0),
-                    row["source_file"],
-                ),
-            )
-            connection.execute(
-                """
-                UPDATE ambiguous_transactions
-                SET status = 'classified', resolved_category = ?,
-                    resolved_priority = ?
-                WHERE id = ?
-                """,
-                (category, priority, ambiguous_id),
-            )
-            return True
+                    transaction_priority,
+                    allowed_categories,
+                )
+                if not resolved:
+                    raise ValueError(
+                        "A selected transaction is no longer pending review."
+                    )
+                resolved_ids.append(ambiguous_id)
+            return resolved_ids
     finally:
         connection.close()
 

@@ -157,6 +157,113 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"dashboard.js", dashboard.data)
         self.assertEqual(list_transactions(self.database_path, 2026), [])
 
+    def test_bulk_ignore_resolves_only_selected_ambiguous_rows(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tFirst\n"
+            "21.11.2026\tAmbiguous\t=\t5,00\tSecond\n"
+            "22.11.2026\tAmbiguous\t=\t3,00\tLeave pending\n",
+            "",
+            ["bank.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+
+        response = self.client.post(
+            "/ambiguous/bulk",
+            json={
+                "action": "ignore",
+                "decisions": [{"id": pending[0].id}, {"id": pending[1].id}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {"status": "ignore", "resolved_ids": [pending[0].id, pending[1].id]},
+        )
+        self.assertEqual(
+            [row.description for row in list_pending_ambiguous(self.database_path)],
+            ["Leave pending"],
+        )
+        self.assertIn(b"Select all", self.client.get("/").data)
+        self.assertIn(b"Accept selected", self.client.get("/").data)
+
+    def test_bulk_accept_uses_each_selected_rows_category_and_priority(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tFirst\n"
+            "21.11.2026\tAmbiguous\t=\t5,00\tSecond\n"
+            "22.11.2026\tAmbiguous\t=\t3,00\tLeave pending\n",
+            "",
+            ["bank.csv"],
+        )
+        pending = list_pending_ambiguous(self.database_path)
+
+        response = self.client.post(
+            "/ambiguous/bulk",
+            json={
+                "action": "classify",
+                "decisions": [
+                    {
+                        "id": pending[0].id,
+                        "category": "Jedzenie",
+                        "priority": "Essential",
+                    },
+                    {
+                        "id": pending[1].id,
+                        "category": "Transport",
+                        "priority": "Nice to have",
+                    },
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {"status": "classify", "resolved_ids": [pending[0].id, pending[1].id]},
+        )
+        self.assertEqual(
+            [row.description for row in list_pending_ambiguous(self.database_path)],
+            ["Leave pending"],
+        )
+        transactions = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(
+            [(row.description, row.category, row.priority) for row in transactions],
+            [
+                ("First", "Jedzenie", "Essential"),
+                ("Second", "Transport", "Nice to have"),
+            ],
+        )
+
+    def test_bulk_accept_requires_individual_category_and_priority_values(self):
+        import_converter_outputs(
+            self.database_path,
+            "",
+            "20.11.2026\tAmbiguous\t=\t10,00\tFirst\n",
+            "",
+            ["bank.csv"],
+        )
+        ambiguous = list_pending_ambiguous(self.database_path)[0]
+
+        response = self.client.post(
+            "/ambiguous/bulk",
+            json={
+                "action": "classify",
+                "decisions": [{"id": ambiguous.id, "category": "Jedzenie"}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.get_json(),
+            {"error": "Choose a category and priority for each accepted row."},
+        )
+        self.assertEqual(len(list_pending_ambiguous(self.database_path)), 1)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
     def test_ambiguous_review_action_classifies_and_ignores_rows(self):
         import_converter_outputs(
             self.database_path,

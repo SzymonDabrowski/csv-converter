@@ -74,6 +74,8 @@ The dashboard stages only those files in a temporary directory, runs
 `out_combined_ignored.csv`, and queues rows from `out_combined_ambiguous.csv`
 for your review. Pending ambiguous rows do not affect spending totals. Assign a
 category and priority to add one as a transaction, or explicitly ignore it.
+Select multiple ambiguous rows to ignore them in bulk, or accept those with
+their own category and priority selected; incomplete rows remain pending.
 Transactions and budget settings are stored in the local
 `bank_dashboard.sqlite3` file. The database is ignored by Git. To use a
 different local database file or port:
