@@ -375,6 +375,11 @@ class DashboardWebTests(unittest.TestCase):
         )
         self.assertIn(b'name="per_page"', first_page.data)
         self.assertIn(b'value="250"', first_page.data)
+        pagination = first_page.data.split(b'class="transaction-pagination"', 1)[
+            1
+        ].split(b"</form>", 1)[0]
+        self.assertIn(b'name="per_page" data-applied="25"', pagination)
+        self.assertIn(b"<noscript><button", pagination)
         self.assertIn(b'aria-controls="transaction-filter-fields"', first_page.data)
         self.assertIn(b'aria-controls="transaction-sort-fields"', first_page.data)
         self.assertIn(b'aria-label="Transaction filters"', first_page.data)
@@ -388,6 +393,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Imported transactions:</strong> 27", second_page.data)
         all_rows = self.client.get("/?year=2026&per_page=50")
         self.assertEqual(all_rows.data.count(b'id="transaction-row-'), 27)
+        self.assertIn(b'name="per_page" data-applied="50"', all_rows.data)
         self.assertEqual(self.client.get("/?year=2026&per_page=26").status_code, 400)
 
     def test_transaction_filters_combine_without_changing_dashboard_totals(self):

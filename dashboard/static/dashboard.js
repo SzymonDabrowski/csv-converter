@@ -685,19 +685,58 @@ document.addEventListener("click", (event) => {
   );
 });
 
+let transactionPageSizeRequest = null;
+
+async function applyTransactionPageSize(select) {
+  const pending = transactionPageSizeRequest;
+  if (select.value === select.dataset.applied) {
+    if (pending && pending.select === select && paginationController === pending.controller) {
+      pending.controller.abort();
+    }
+    return;
+  }
+  if (
+    pending && pending.select === select && pending.value === select.value &&
+    paginationController === pending.controller && !pending.controller.signal.aborted
+  ) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("per_page", select.value);
+  const request = loadTransactionPage(
+    url, ".transaction-pagination", true, ".transaction-pagination select",
+  );
+  const current = {
+    select, value: select.value, controller: paginationController,
+  };
+  transactionPageSizeRequest = current;
+  try {
+    await request;
+  } finally {
+    if (transactionPageSizeRequest === current) {
+      transactionPageSizeRequest = null;
+      if (select.isConnected) {
+        select.value = select.dataset.applied;
+      }
+    }
+  }
+}
+
+document.addEventListener("change", (event) => {
+  const select = event.target.closest(".transaction-pagination select[name='per_page']");
+  if (select) {
+    applyTransactionPageSize(select);
+  }
+});
+
 document.addEventListener("submit", (event) => {
   const form = event.target.closest(".transaction-pagination form");
   if (!form || event.defaultPrevented) {
     return;
   }
   event.preventDefault();
-  const url = new URL(window.location.href);
-  const data = new FormData(form);
-  url.searchParams.set("page", "1");
-  url.searchParams.set("per_page", data.get("per_page"));
-  loadTransactionPage(
-    url, ".transaction-pagination", true, ".transaction-pagination select",
-  );
+  applyTransactionPageSize(form.querySelector("select[name='per_page']"));
 });
 
 window.addEventListener("popstate", () => {

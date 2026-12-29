@@ -669,13 +669,13 @@
             <input type="hidden" name="page" value="1">
             {{ transaction_query_inputs() }}
             <label>Rows per page
-              <select name="per_page">
+              <select name="per_page" data-applied="{{ transaction_page_size }}">
                 {% for size in transaction_page_sizes %}
                   <option value="{{ size }}" {% if size == transaction_page_size %}selected{% endif %}>{{ size }}</option>
                 {% endfor %}
               </select>
             </label>
-            <button class="secondary-button" type="submit">Apply</button>
+            <noscript><button class="secondary-button" type="submit">Apply</button></noscript>
           </form>
         </div>
         {% if transactions %}
