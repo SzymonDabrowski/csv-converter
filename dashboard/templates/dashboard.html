@@ -232,15 +232,17 @@
                 <dd>{{ format_minor(year_income) }}</dd>
               </div>
             {% endif %}
-            <div class="summary-row summary-mortgage">
-              <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
-              <dd>{{ format_minor(year_spending) }}</dd>
-            </div>
             {% if month %}
               <div class="summary-row summary-income">
                 <dt>Monthly balance</dt>
                 <dd>{{ format_minor(year_balance) }}</dd>
               </div>
+            {% endif %}
+            <div class="summary-row summary-mortgage">
+              <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
+              <dd>{{ format_minor(year_spending) }}</dd>
+            </div>
+            {% if month %}
               <div class="summary-row">
                 <dt>Cumulative savings {{ selected_title }}</dt>
                 <dd>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</dd>

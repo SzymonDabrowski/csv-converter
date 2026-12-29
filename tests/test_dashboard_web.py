@@ -92,6 +92,10 @@ class DashboardWebTests(unittest.TestCase):
             response.data,
             rb'<div class="summary-row summary-income">\s*<dt>Monthly balance</dt>',
         )
+        self.assertLess(
+            response.data.index(b"<dt>Monthly balance</dt>"),
+            response.data.index(b"<dt>Spending"),
+        )
         self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
@@ -184,6 +188,14 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn(b"Mortgage monthly default", response.data)
         self.assertIn(b"Year spending", response.data)
         self.assertIn(b"Year-end cumulative savings", response.data)
+        self.assertLess(
+            response.data.index(b"<dt>Year income</dt>"),
+            response.data.index(b"<dt>Year spending"),
+        )
+        self.assertLess(
+            response.data.index(b"<dt>Year spending"),
+            response.data.index(b"<dt>Year-end cumulative savings"),
+        )
         self.assertIn(b'class="summary-count"', response.data)
         self.assertIn(b"Cumulative savings", response.data)
         self.assertIn(b"forecast-line", response.data)
