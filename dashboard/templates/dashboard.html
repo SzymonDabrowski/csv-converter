@@ -239,18 +239,18 @@
           <dl class="summary-list">
             {% if not month %}
               <div class="summary-row summary-year-income summary-income">
-                <dt>Year income</dt>
+                <dt>Income</dt>
                 <dd>{{ format_minor(year_income) }}</dd>
               </div>
             {% endif %}
             {% if month %}
               <div class="summary-row summary-income">
-                <dt>Monthly balance</dt>
+                <dt>Balance</dt>
                 <dd>{{ format_minor(year_balance) }}</dd>
               </div>
             {% endif %}
             <div class="summary-row summary-mortgage">
-              <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
+              <dt>{{ "Spending" if month else "Spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
               <dd>{{ format_minor(year_spending) }}</dd>
             </div>
             {% if month %}
@@ -260,7 +260,7 @@
               </div>
             {% else %}
               <div class="summary-row summary-budget">
-                <dt>Year-end cumulative savings <small>Opening amount plus monthly balances</small></dt>
+                <dt>Cumulative savings <small>Opening amount plus monthly balances</small></dt>
                 <dd>{{ format_minor(year_balance) }}</dd>
               </div>
             {% endif %}
