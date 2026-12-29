@@ -10,6 +10,7 @@ from dashboard.finance import (
     save_year_settings,
 )
 from dashboard.store import (
+    add_manual_transaction,
     clear_imported_data,
     import_converter_outputs,
     import_normalized_csv,
@@ -70,6 +71,24 @@ class DashboardStoreTests(unittest.TestCase):
             ),
             3,
         )
+
+    def test_manual_transaction_marks_matching_import_as_duplicate_candidate(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row, "bank.csv")
+
+        add_manual_transaction(
+            self.database_path,
+            "2026-11-20",
+            "Jedzenie",
+            "Essential",
+            1470,
+            " Shop ",
+        )
+
+        transactions = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(transactions), 2)
+        self.assertTrue(all(item.duplicate_candidate for item in transactions))
+        self.assertEqual(transactions[1].description, "Shop")
 
     def test_keep_marks_only_selected_duplicate_candidate_as_reviewed(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"

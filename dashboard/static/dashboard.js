@@ -275,32 +275,29 @@ if (spendingChartPanel) {
   spendingChartPanel.addEventListener("focusout", handleChartExit);
 }
 
-const savingsChart = document.querySelector(".balance-chart");
-if (savingsChart) {
-  const savingsDetail = document.querySelector("#savings-hover-detail");
-  function getSavingsPoint(target) {
-    return target instanceof Element ? target.closest(".balance-point") : null;
-  }
-  function showSavingsValue(event) {
-    const point = getSavingsPoint(event.target);
-    if (point) {
-      savingsDetail.textContent = point.dataset.chartDetail;
-    }
-  }
-  function clearSavingsValue(event) {
-    const point = getSavingsPoint(event.target);
-    const nextPoint = getSavingsPoint(event.relatedTarget);
-    if (point && !nextPoint) {
-      savingsDetail.textContent =
-        "Hover over or focus a month to see its value.";
-    }
-  }
-
-  savingsChart.addEventListener("pointerover", showSavingsValue);
-  savingsChart.addEventListener("pointerout", clearSavingsValue);
-  savingsChart.addEventListener("focusin", showSavingsValue);
-  savingsChart.addEventListener("focusout", clearSavingsValue);
+function getSavingsPoint(target) {
+  return target instanceof Element ? target.closest(".balance-point") : null;
 }
+function showSavingsValue(event) {
+  const point = getSavingsPoint(event.target);
+  if (point) {
+    document.querySelector("#savings-hover-detail").textContent =
+      point.dataset.chartDetail;
+  }
+}
+function clearSavingsValue(event) {
+  const point = getSavingsPoint(event.target);
+  const nextPoint = getSavingsPoint(event.relatedTarget);
+  if (point && !nextPoint) {
+    document.querySelector("#savings-hover-detail").textContent =
+      "Hover over or focus a month to see its value.";
+  }
+}
+
+document.addEventListener("pointerover", showSavingsValue);
+document.addEventListener("pointerout", clearSavingsValue);
+document.addEventListener("focusin", showSavingsValue);
+document.addEventListener("focusout", clearSavingsValue);
 
 function createCompletionCell(row, message) {
   const cell = document.createElement("td");
@@ -341,6 +338,14 @@ async function finishReviewRow(form, message, scrollPosition) {
 }
 
 function showKeptDuplicate(form) {
+  const count = document.querySelector("#duplicate-candidate-count");
+  if (count) {
+    const remaining = Math.max(0, Number(count.dataset.count) - 1);
+    count.dataset.count = remaining;
+    count.textContent = `${remaining} duplicate ${
+      remaining === 1 ? "candidate remains" : "candidates remain"
+    } visible`;
+  }
   const reviewCell = form.closest(".transaction-review");
   const status = document.createElement("span");
   status.className = "duplicate-kept-message";

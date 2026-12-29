@@ -197,7 +197,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'id="monthly-chart-view"', response.data)
         self.assertIn(b'<option value="">Total spending</option>', response.data)
         self.assertIn(b'<option value="all">All priorities</option>', response.data)
-        self.assertNotIn(b'<option value="Essential">', response.data)
+        chart_options = response.data.split(b'id="monthly-chart-view"', 1)[1].split(
+            b"</select>", 1
+        )[0]
+        self.assertNotIn(b'<option value="Essential">', chart_options)
         self.assertIn(b'data-priority="Essential"', response.data)
         self.assertIn(
             b'class="chart-priority-legend-button" data-priority="Essential" aria-pressed="false"',
@@ -252,6 +255,94 @@ class DashboardWebTests(unittest.TestCase):
             b"2 duplicate candidates remain visible"
         )
         self.assertLess(imported_position, duplicate_position)
+
+    def test_manual_transaction_form_adds_transaction(self):
+        response = self.client.post(
+            "/transactions/add",
+            data={
+                "year": "2026",
+                "month": "11",
+                "transaction_date": "2026-11-20",
+                "category": "Jedzenie",
+                "priority": "Essential",
+                "amount": "14.70",
+                "description": "Shop",
+            },
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Transaction added.", response.data)
+        transactions = list_transactions(self.database_path, 2026, 11)
+        self.assertEqual(len(transactions), 1)
+        self.assertEqual(transactions[0].description, "Shop")
+        year_response = self.client.get("/?year=2026")
+        self.assertIn(b"Imported transactions:</strong> 0", year_response.data)
+
+    def test_manual_transaction_rejects_invalid_category(self):
+        response = self.client.post(
+            "/transactions/add",
+            data={
+                "year": "2026",
+                "transaction_date": "2026-11-20",
+                "category": "Invalid",
+                "priority": "Essential",
+                "amount": "14.70",
+                "description": "Shop",
+            },
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Choose a valid transaction category.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_manual_transaction_rejects_invalid_dates_and_accepts_refunds(self):
+        data = {
+            "year": "2026",
+            "transaction_date": "2026-02-30",
+            "category": "Jedzenie",
+            "priority": "Essential",
+            "amount": "-14.70",
+            "description": "Refund",
+        }
+        invalid = self.client.post(
+            "/transactions/add", data=data, follow_redirects=True
+        )
+        self.assertIn(b"Enter a valid transaction date.", invalid.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+        data["transaction_date"] = "2026-02-28"
+        self.client.post("/transactions/add", data=data)
+        self.assertEqual(
+            list_transactions(self.database_path, 2026, 2)[0].amount_minor, -1470
+        )
+
+    def test_transaction_table_paginates_by_selected_page_size(self):
+        lines = [
+            "01.{:02d}.2026\tJedzenie\tEssential\t1,00\tExpense {}\n".format(
+                (index - 1) % 12 + 1, index
+            )
+            for index in range(1, 28)
+        ]
+        import_normalized_csv(self.database_path, "".join(lines), "transactions.csv")
+
+        first_page = self.client.get("/?year=2026&per_page=25")
+        second_page = self.client.get("/?year=2026&per_page=25&page=2")
+
+        self.assertEqual(first_page.status_code, 200)
+        self.assertIn(b"Showing 1-25 of 27", first_page.data)
+        self.assertIn(b'name="per_page"', first_page.data)
+        self.assertIn(b'value="250"', first_page.data)
+        self.assertIn(b"Next", first_page.data)
+        self.assertEqual(first_page.data.count(b'id="transaction-row-'), 25)
+        self.assertEqual(second_page.data.count(b'id="transaction-row-'), 2)
+        self.assertIn(b"Showing 26-27 of 27", second_page.data)
+        self.assertIn(b"Imported transactions:</strong> 27", first_page.data)
+        self.assertIn(b"Imported transactions:</strong> 27", second_page.data)
+        all_rows = self.client.get("/?year=2026&per_page=50")
+        self.assertEqual(all_rows.data.count(b'id="transaction-row-'), 27)
+        self.assertEqual(self.client.get("/?year=2026&per_page=26").status_code, 400)
 
     def test_duplicate_actions_require_confirmation_and_update_candidates(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"

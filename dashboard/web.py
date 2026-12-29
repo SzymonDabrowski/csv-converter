@@ -1,6 +1,6 @@
 import os
 import secrets
-from datetime import date
+from datetime import date, datetime
 from typing import Dict, Optional
 
 from flask import (
@@ -25,7 +25,9 @@ from dashboard.finance import (
 )
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
+    add_manual_transaction,
     clear_imported_data,
+    count_imported_transactions,
     list_pending_ambiguous,
     list_transaction_years,
     list_review_categories,
@@ -123,6 +125,16 @@ def _parse_month(value: str) -> int:
     return month
 
 
+def _parse_page_number(value: str, label: str) -> int:
+    try:
+        page = int(value)
+    except ValueError as error:
+        raise ValueError("Enter a valid {}.".format(label)) from error
+    if page < 1:
+        raise ValueError("{} must be at least 1.".format(label.capitalize()))
+    return page
+
+
 def create_app(database_path: Optional[str] = None) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_bytes(32)
@@ -160,6 +172,14 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         except ValueError:
             abort(400, description="Choose a month between 1 and 12.")
 
+        try:
+            page = _parse_page_number(request.args.get("page", "1"), "page")
+            page_size = int(request.args.get("per_page", "25"))
+        except ValueError:
+            abort(400, description="Choose a valid transaction page and page size.")
+        if page_size not in (25, 50, 100, 250):
+            abort(400, description="Choose 25, 50, 100, or 250 transactions per page.")
+
         database_path = app.config["DATABASE_PATH"]
         year_details = calculate_year(database_path, year)
         year_transactions = list_transactions(database_path, year)
@@ -184,6 +204,16 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             selected_balance = year_details[-1].summary.annual_total_minor
             selected_budget = None
             selected_title = "Full year"
+
+        transaction_count = len(transactions)
+        transaction_page_count = max(
+            1, (transaction_count + page_size - 1) // page_size
+        )
+        page = min(page, transaction_page_count)
+        transaction_start = (page - 1) * page_size
+        transaction_end = min(transaction_start + page_size, transaction_count)
+        display_transactions = transactions[transaction_start:transaction_end]
+        transaction_default_date = "{:04d}-{:02d}-01".format(year, month or 1)
 
         connection_defaults = _get_shared_defaults(database_path)
         year_settings = get_year_settings(database_path, year)
@@ -457,7 +487,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             year=year,
             month=month,
             available_years=available_years,
-            transactions=transactions,
             pending_ambiguous=pending_ambiguous,
             review_categories=list_review_categories(database_path),
             review_priorities=list_review_priorities(),
@@ -479,6 +508,16 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             salary_labels=SALARY_LABELS,
             mortgage_label=MORTGAGE_LABEL,
             year_details=year_details,
+            transaction_count=transaction_count,
+            transactions=display_transactions,
+            transaction_page=page,
+            transaction_page_count=transaction_page_count,
+            transaction_page_size=page_size,
+            transaction_page_sizes=(25, 50, 100, 250),
+            transaction_start=transaction_start,
+            transaction_end=transaction_end,
+            transaction_default_date=transaction_default_date,
+            imported_transaction_count=count_imported_transactions(database_path, year),
             year_income=sum(
                 details.summary.budget_minor + details.summary.mortgage_minor
                 for details in year_details
@@ -540,13 +579,42 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
         result = clear_imported_data(app.config["DATABASE_PATH"])
         flash(
-            "Cleared {} imported transaction(s) and {} ambiguous review row(s). "
+            "Cleared {} transaction(s), including manual entries, and {} ambiguous review row(s). "
             "Budget settings were kept.".format(
                 result.transaction_count, result.ambiguous_count
             ),
             "success",
         )
         return redirect(url_for("index"))
+
+    @app.post("/transactions/add")
+    def add_transaction():
+        try:
+            date_value = request.form.get("transaction_date", "").strip()
+            try:
+                parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
+            except ValueError as error:
+                raise ValueError("Enter a valid transaction date.") from error
+            if parsed_date.strftime("%Y-%m-%d") != date_value:
+                raise ValueError("Enter a valid transaction date.")
+            amount_value = request.form.get("amount", "").strip()
+            if not amount_value:
+                raise ValueError("Amount is required.")
+            add_manual_transaction(
+                app.config["DATABASE_PATH"],
+                date_value,
+                request.form.get("category", ""),
+                request.form.get("priority", ""),
+                parse_amount(amount_value),
+                request.form.get("description", ""),
+            )
+            flash("Transaction added.", "success")
+            return redirect(
+                url_for("index", year=parsed_date.year, month=parsed_date.month)
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():
@@ -793,4 +861,12 @@ def _dashboard_url(form: Dict[str, str]) -> str:
     values = {"year": year}
     if month is not None:
         values["month"] = month
+    try:
+        page = _parse_page_number(form.get("page", "1"), "page")
+        page_size = int(form.get("per_page", "25"))
+    except ValueError:
+        page, page_size = 1, 25
+    if page_size in (25, 50, 100, 250):
+        values["page"] = page
+        values["per_page"] = page_size
     return url_for("index", **values)

@@ -626,6 +626,72 @@ def resolve_duplicate_candidate(
         connection.close()
 
 
+def add_manual_transaction(
+    database_path: str,
+    transaction_date: str,
+    category: str,
+    priority: str,
+    amount_minor: int,
+    description: str,
+) -> None:
+    """Add one user-entered transaction and flag matching fingerprints."""
+    try:
+        date_value = datetime.strptime(transaction_date, _NORMALIZED_DATE_FORMAT)
+        parsed_date = date_value.strftime(_NORMALIZED_DATE_FORMAT)
+    except ValueError as error:
+        raise ValueError("Enter a valid transaction date.") from error
+    if parsed_date != transaction_date or not 1900 <= date_value.year <= 9998:
+        raise ValueError("Enter a valid transaction date.")
+
+    category = " ".join(category.split())
+    priority = " ".join(priority.split())
+    description = " ".join(description.split())
+    if not description:
+        raise ValueError("Description is required.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            if category not in _review_category_options(connection):
+                raise ValueError("Choose a valid transaction category.")
+            if priority not in list_review_priorities():
+                raise ValueError("Choose a valid transaction priority.")
+
+            fingerprint = _fingerprint(
+                transaction_date, category, priority, amount_minor, description
+            )
+            existing_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+                (fingerprint,),
+            ).fetchone()["count"]
+            if existing_count:
+                connection.execute(
+                    "UPDATE transactions SET duplicate_candidate = 1 "
+                    "WHERE fingerprint = ?",
+                    (fingerprint,),
+                )
+            connection.execute(
+                """
+                INSERT INTO transactions (
+                    transaction_date, category, priority, amount_minor,
+                    description, fingerprint, duplicate_candidate, source_file
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    transaction_date,
+                    category,
+                    priority,
+                    amount_minor,
+                    description,
+                    fingerprint,
+                    int(existing_count > 0),
+                    "Manual entry",
+                ),
+            )
+    finally:
+        connection.close()
+
+
 def list_transactions(
     database_path: str, year: int, month: Optional[int] = None
 ) -> List[TransactionRow]:
@@ -684,3 +750,18 @@ def list_transaction_years(database_path: str) -> List[int]:
     finally:
         connection.close()
     return [row["year"] for row in rows]
+
+
+def count_imported_transactions(database_path: str, year: int) -> int:
+    connection = connect(database_path)
+    try:
+        return connection.execute(
+            """
+            SELECT COUNT(*) AS count FROM transactions
+            WHERE transaction_date >= ? AND transaction_date < ?
+              AND source_file != 'Manual entry'
+            """,
+            ("{:04d}-01-01".format(year), "{:04d}-01-01".format(year + 1)),
+        ).fetchone()["count"]
+    finally:
+        connection.close()

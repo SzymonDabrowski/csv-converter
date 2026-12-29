@@ -838,6 +838,69 @@ h3 {
   background: #edf6f0;
 }
 
+.manual-transaction {
+  margin-bottom: 1rem;
+  border-bottom: 1px solid #edf1ed;
+  padding-bottom: 0.9rem;
+}
+
+.manual-transaction summary {
+  color: #236d4b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.manual-transaction-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.manual-transaction-form input,
+.manual-transaction-form select {
+  width: 100%;
+}
+
+.transaction-pagination,
+.transaction-pagination form,
+.transaction-page-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.transaction-pagination {
+  justify-content: space-between;
+  margin-bottom: 0.8rem;
+}
+
+.transaction-pagination label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.transaction-pagination select,
+.transaction-pagination button {
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  font-size: var(--font-size-small);
+}
+
+.transaction-page-links {
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+  color: #52635a;
+  font-size: var(--font-size-body);
+}
+
+.transaction-page-links a {
+  color: #236d4b;
+}
+
 .review-table {
   min-width: 1100px;
   table-layout: fixed;

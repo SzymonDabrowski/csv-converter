@@ -53,10 +53,10 @@
         <input type="file" name="files" accept=".csv,text/csv" multiple required>
         <button type="submit">Convert and import</button>
       </form>
-      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all imported transactions and ambiguous review rows? Budget settings will be kept.');">
+      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all transactions, including manual entries, and ambiguous review rows? Budget settings will be kept.');">
         <label class="clear-confirm">
           <input type="checkbox" name="confirm" value="yes" required>
-          I understand this removes all imported transactions and ambiguous review rows.
+          I understand this removes all transactions, including manual entries, and ambiguous review rows.
         </label>
         <button class="danger-button" type="submit">Clear imported data</button>
       </form>
@@ -253,8 +253,8 @@
             {% endif %}
           </dl>
           {% if not month %}
-            <p class="summary-count"><strong>Imported transactions:</strong> {{ transactions|length }}</p>
-            <p class="summary-count">{{ duplicate_candidate_count }} duplicate {% if duplicate_candidate_count == 1 %}candidate remains{% else %}candidates remain{% endif %} visible</p>
+            <p class="summary-count"><strong>Imported transactions:</strong> {{ imported_transaction_count }}</p>
+            <p class="summary-count" id="duplicate-candidate-count" data-count="{{ duplicate_candidate_count }}">{{ duplicate_candidate_count }} duplicate {% if duplicate_candidate_count == 1 %}candidate remains{% else %}candidates remain{% endif %} visible</p>
           {% endif %}
         </section>
       </section>
@@ -456,7 +456,52 @@
             <p class="eyebrow">{{ selected_title }}</p>
             <h2>Transactions</h2>
           </div>
-          <span class="subtle">{{ transactions|length }} row(s)</span>
+          <span class="subtle">{{ transaction_count }} total row(s)</span>
+        </div>
+        <details class="manual-transaction">
+          <summary>Add transaction by hand</summary>
+          <form class="manual-transaction-form" method="post" action="{{ url_for('add_transaction') }}">
+            <input type="hidden" name="year" value="{{ year }}">
+            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <label>Date <input name="transaction_date" type="date" value="{{ transaction_default_date }}" required></label>
+            <label>Category
+              <select name="category" required>
+                <option value="" selected disabled>Choose category</option>
+                {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Priority
+              <select name="priority" required>
+                <option value="" selected disabled>Choose priority</option>
+                {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Amount <input name="amount" type="number" step="0.01" required></label>
+            <label>Description <input name="description" type="text" required></label>
+            <button type="submit">Add transaction</button>
+          </form>
+        </details>
+        <div class="transaction-pagination">
+          <span class="subtle">
+            {% if transaction_count %}
+              Showing {{ transaction_start + 1 }}-{{ transaction_end }} of {{ transaction_count }}
+            {% else %}
+              No transactions in this period
+            {% endif %}
+          </span>
+          <form method="get" action="{{ url_for('index') }}">
+            <input type="hidden" name="year" value="{{ year }}">
+            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <input type="hidden" name="page" value="1">
+            <label>Rows per page
+              <select name="per_page">
+                {% for size in transaction_page_sizes %}
+                  <option value="{{ size }}" {% if size == transaction_page_size %}selected{% endif %}>{{ size }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="secondary-button" type="submit">Apply</button>
+          </form>
         </div>
         {% if transactions %}
           <div class="table-wrap">
@@ -480,6 +525,8 @@
                             <input type="hidden" name="action" value="keep">
                             <input type="hidden" name="year" value="{{ year }}">
                             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                            <input type="hidden" name="page" value="{{ transaction_page }}">
+                            <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
                             <button class="secondary-button" type="submit">Keep</button>
                             <span class="review-error" role="status" hidden></span>
                           </form>
@@ -488,6 +535,8 @@
                             <input type="hidden" name="remove_confirmed" value="yes">
                             <input type="hidden" name="year" value="{{ year }}">
                             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                            <input type="hidden" name="page" value="{{ transaction_page }}">
+                            <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
                             <button class="danger-button" type="submit">Remove</button>
                             <span class="review-error" role="status" hidden></span>
                           </form>
@@ -502,7 +551,18 @@
             </table>
           </div>
         {% else %}
-          <p class="empty-state">Import the converter output to see transactions here.</p>
+          <p class="empty-state">Add a transaction by hand or import the converter output to begin.</p>
+        {% endif %}
+        {% if transaction_page_count > 1 %}
+          <nav class="transaction-page-links" aria-label="Transaction pages">
+            {% if transaction_page > 1 %}
+              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page - 1) }}">Previous</a>
+            {% endif %}
+            <span>Page {{ transaction_page }} of {{ transaction_page_count }}</span>
+            {% if transaction_page < transaction_page_count %}
+              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page + 1) }}">Next</a>
+            {% endif %}
+          </nav>
         {% endif %}
       </section>
 
