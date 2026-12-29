@@ -265,6 +265,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Choose priority", dashboard.data)
         self.assertIn(b"Add transaction", dashboard.data)
         self.assertIn(b"Ignore", dashboard.data)
+        self.assertIn(b'class="review-actions"', dashboard.data)
+        self.assertIn(b'class="review-action-icon"', dashboard.data)
+        self.assertIn(b'aria-label="Add transaction"', dashboard.data)
+        self.assertIn(b'aria-label="Ignore transaction"', dashboard.data)
         self.assertIn(b"dashboard.js", dashboard.data)
         self.assertEqual(list_transactions(self.database_path, 2026), [])
 

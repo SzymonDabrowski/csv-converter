@@ -561,11 +561,13 @@ document.addEventListener("change", (event) => {
 
 document.addEventListener("click", async (event) => {
   const classifyButton = event.target.closest(
-    "form.classify-form button[type='submit']",
+    "form.classify-form button[type='submit'], button[type='submit'][form^='classify-form-']",
   );
   if (classifyButton) {
-    const form = classifyButton.closest(".classify-form");
-    const missingFields = highlightMissingReviewFields(form.closest("tr"));
+    const form = classifyButton.form;
+    const missingFields = highlightMissingReviewFields(
+      classifyButton.closest("tr"),
+    );
     const feedback = form.querySelector(".review-error");
     if (missingFields.length) {
       event.preventDefault();
@@ -600,7 +602,8 @@ document.addEventListener("submit", async (event) => {
   const isClassify = form.classList.contains("classify-form");
   const isDuplicateReview = form.classList.contains("duplicate-review-form");
   const action = new FormData(form).get("action");
-  const button = form.querySelector('button[type="submit"]');
+  const button =
+    event.submitter || form.querySelector('button[type="submit"]');
   const feedback = form.querySelector(".review-error");
   const scrollPosition = window.scrollY;
   const completionMessage = isIgnore

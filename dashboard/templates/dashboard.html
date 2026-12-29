@@ -144,7 +144,7 @@
                     <td>{{ item.description }}<span class="source-note">{{ item.source_file }}</span></td>
                     <td>
                       <div class="review-actions">
-                        <form class="classify-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
+                        <form class="classify-form" id="classify-form-{{ item.id }}" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
                           <input type="hidden" name="action" value="classify">
                           <input type="hidden" name="year" value="{{ year }}">
                           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
@@ -162,16 +162,22 @@
                               <option value="{{ priority }}">{{ priority }}</option>
                             {% endfor %}
                           </select>
-                          <button type="submit">Add transaction</button>
                           <span class="review-error" role="status" hidden></span>
                         </form>
-                        <form class="ignore-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
-                          <input type="hidden" name="action" value="ignore">
-                          <input type="hidden" name="year" value="{{ year }}">
-                          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
-                          <button class="secondary-button" type="submit">Ignore</button>
-                          <span class="review-error" role="status" hidden></span>
-                        </form>
+                        <div class="review-action-buttons">
+                          <button class="review-add-button" type="submit" form="classify-form-{{ item.id }}" aria-label="Add transaction" title="Add transaction">
+                            <svg class="review-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+                          </button>
+                          <form class="ignore-form" method="post" action="{{ url_for('review_ambiguous', ambiguous_id=item.id) }}">
+                            <input type="hidden" name="action" value="ignore">
+                            <input type="hidden" name="year" value="{{ year }}">
+                            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                            <button class="secondary-button" type="submit" aria-label="Ignore transaction" title="Ignore transaction">
+                              <svg class="review-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2m-6 0 .7 9h6.6l.7-9M6.5 7v4m3-4v4"></path></svg>
+                            </button>
+                            <span class="review-error" role="status" hidden></span>
+                          </form>
+                        </div>
                       </div>
                     </td>
                   </tr>
