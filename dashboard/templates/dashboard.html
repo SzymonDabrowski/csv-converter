@@ -127,8 +127,16 @@
           </div>
           <div class="table-wrap">
             <table class="review-table">
+              <colgroup>
+                <col class="review-select-column">
+                <col class="review-date-column">
+                <col class="review-category-column">
+                <col class="review-amount-column">
+                <col class="review-description-column">
+                <col class="review-decision-column">
+              </colgroup>
               <thead>
-                <tr><th>Select</th><th>Date</th><th>Suggested category</th><th>Amount</th><th>Description</th><th>Your decision</th></tr>
+                <tr><th>Select</th><th>Date</th><th>Category</th><th>Amount</th><th>Description</th><th>Your decision</th></tr>
               </thead>
               <tbody>
                 {% for item in pending_ambiguous %}
