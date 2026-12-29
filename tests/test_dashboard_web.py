@@ -236,6 +236,19 @@ class DashboardWebTests(unittest.TestCase):
         dashboard = self.client.get("/")
         self.assertIn(b"possible duplicate", dashboard.data.lower())
 
+    def test_year_overview_shows_duplicate_candidate_count_below_import_count(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row + row, "duplicates.csv")
+
+        response = self.client.get("/?year=2026")
+
+        self.assertEqual(response.status_code, 200)
+        imported_position = response.data.index(b"Imported transactions:</strong> 2")
+        duplicate_position = response.data.index(
+            b"2 duplicate candidates remain visible"
+        )
+        self.assertLess(imported_position, duplicate_position)
+
     def test_duplicate_actions_require_confirmation_and_update_candidates(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
         import_normalized_csv(self.database_path, row + row, "duplicates.csv")

@@ -466,6 +466,9 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 details.summary.budget_minor + details.summary.mortgage_minor
                 for details in year_details
             ),
+            duplicate_candidate_count=sum(
+                transaction.duplicate_candidate for transaction in transactions
+            ),
             year_spending=selected_spending,
             year_balance=selected_balance,
             chart_priority_legend=chart_priority_legend,

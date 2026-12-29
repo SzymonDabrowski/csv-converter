@@ -253,7 +253,8 @@
             {% endif %}
           </dl>
           {% if not month %}
-            <p class="summary-count"><strong>Imported transactions:</strong> {{ transactions|length }} <span>Duplicate candidates remain visible</span></p>
+            <p class="summary-count"><strong>Imported transactions:</strong> {{ transactions|length }}</p>
+            <p class="summary-count">{{ duplicate_candidate_count }} duplicate {% if duplicate_candidate_count == 1 %}candidate remains{% else %}candidates remain{% endif %} visible</p>
           {% endif %}
         </section>
       </section>
