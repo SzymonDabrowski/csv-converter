@@ -491,7 +491,7 @@ h3 {
 
 .spending-layout {
   display: grid;
-  grid-template-columns: minmax(640px, 1.5fr) minmax(250px, 1fr);
+  grid-template-columns: minmax(640px, 1.5fr) minmax(400px, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -504,7 +504,7 @@ h3 {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@container (max-width: 905px) {
+@container (max-width: 1056px) {
   .spending-layout.has-priority-chart {
     grid-template-columns: minmax(0, 1fr);
   }
