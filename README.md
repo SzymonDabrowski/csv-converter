@@ -95,7 +95,7 @@ chart can show total spending, stack all priorities, or highlight one priority.
 A monthly balance table shows actual and forecast values, with forecast months
 marked separately. Enter two salary defaults and a mortgage; month-specific
 values can override them. The summary labels default to Dorotka, Szymon, and
-Kredyt. Each year has an opening amount and monthly spending forecast. The
+Mortgage. Each year has an opening amount and monthly spending forecast. The
 initial forecast is 3,214 PLN per month; future months use the forecast unless
 you set a monthly override. Monthly balance is income minus mortgage minus
 spending, and the annual total adds each month's balance to the year's opening

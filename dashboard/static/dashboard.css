@@ -227,14 +227,24 @@ h3 {
   font-size: var(--font-size-body);
 }
 
-.cards {
+.summary-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr);
   gap: 0.9rem;
   margin-bottom: 1rem;
+  background: #fff;
 }
 
-.card,
+.summary-group {
+  min-width: 0;
+}
+
+.summary-group h2 {
+  margin-bottom: 0.7rem;
+  color: #52635a;
+  font-size: var(--font-size-body);
+}
+
 .panel {
   border: 1px solid #e0e8e2;
   border-radius: 0.8rem;
@@ -242,24 +252,100 @@ h3 {
   box-shadow: 0 4px 18px rgb(23 60 44 / 4%);
 }
 
-.card {
-  display: grid;
-  align-content: start;
-  gap: 0.45rem;
-  min-height: 105px;
-  padding: 1rem;
+.income-summary {
+  padding-right: 1rem;
+  border-right: 1px solid #e0e8e2;
 }
 
-.card-label {
-  color: #65756c;
+.summary-list {
+  margin: 0;
+}
+
+.summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0.1rem;
+  border-bottom: 1px solid #edf1ed;
+}
+
+.summary-row:last-child {
+  border-bottom: 0;
+}
+
+.summary-row dt {
+  color: #52635a;
   font-size: var(--font-size-body);
+  font-weight: 500;
+}
+
+.summary-row dd {
+  margin: 0;
+  color: #173c2c;
+  font-size: var(--font-size-large);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.summary-row small {
+  display: block;
+  margin-top: 0.15rem;
+  color: #718078;
+  font-size: var(--font-size-compact);
+  font-weight: 400;
+}
+
+.summary-income dt,
+.summary-income dd {
+  color: #1e6b49;
+}
+
+.summary-mortgage dt,
+.summary-mortgage dd {
+  color: #a93630;
+}
+
+.summary-budget {
+  margin-top: 0.2rem;
+  border-top: 1px solid #dfe7e1;
+}
+
+.summary-budget dt {
+  font-weight: 700;
+}
+
+.income-summary .summary-row {
+  border-bottom: 0;
+}
+
+.income-summary .summary-budget {
+  border-top: 1px solid #dfe7e1;
+}
+
+.period-summary .summary-row {
+  border-bottom: 0;
+}
+
+.period-summary .summary-budget {
+  border-top: 0;
+}
+
+.summary-count {
+  margin: 0.45rem 0 0;
+  color: #718078;
+  font-size: var(--font-size-compact);
+}
+
+.summary-count strong {
+  color: #59685f;
   font-weight: 600;
 }
 
-.card strong {
-  color: #173c2c;
-  font-size: var(--font-size-large);
-  font-variant-numeric: tabular-nums;
+.summary-count span {
+  margin-left: 0.25rem;
 }
 
 .panel {
@@ -968,6 +1054,17 @@ footer {
 
   .spending-layout {
     grid-template-columns: 1fr;
+  }
+
+  .summary-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .income-summary {
+    padding-right: 0;
+    padding-bottom: 0.9rem;
+    border-right: 0;
+    border-bottom: 1px solid #e0e8e2;
   }
 
   .priority-chart-axis {

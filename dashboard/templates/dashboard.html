@@ -182,50 +182,55 @@
         </section>
       {% endif %}
 
-      <section class="cards" id="financial-summary" aria-label="Financial summary">
-        <article class="card">
-          <span class="card-label">{{ salary_labels[0] }}{{ " monthly default" if not month else "" }}</span>
-          <strong>{{ format_minor(summary_salary_one) }}</strong>
-        </article>
-        <article class="card">
-          <span class="card-label">{{ salary_labels[1] }}{{ " monthly default" if not month else "" }}</span>
-          <strong>{{ format_minor(summary_salary_two) }}</strong>
-        </article>
-        <article class="card">
-          <span class="card-label">{{ mortgage_label }}{{ " monthly default" if not month else "" }}</span>
-          <strong>{{ format_minor(summary_mortgage) }}</strong>
-        </article>
-        <article class="card">
-          <span class="card-label">Budget</span>
-          <strong>{{ format_minor(summary_budget) }}</strong>
-          <span class="subtle">Income after {{ mortgage_label|lower }}</span>
-        </article>
-        <article class="card">
-          <span class="card-label">{{ "Spending" if month else ("Forecast spending included" if is_forecast else "Year spending") }}</span>
-          <strong>{{ format_minor(year_spending) }}</strong>
-          {% if is_forecast %}<span class="subtle">Future-month forecasts are editable below</span>{% endif %}
-        </article>
-        {% if month %}
-          <article class="card">
-            <span class="card-label">Monthly balance</span>
-            <strong>{{ format_minor(year_balance) }}</strong>
-          </article>
-          <article class="card">
-            <span class="card-label">Cumulative savings {{ selected_title }}</span>
-            <strong>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</strong>
-          </article>
-        {% else %}
-          <article class="card">
-            <span class="card-label">Year-end cumulative savings</span>
-            <strong>{{ format_minor(year_balance) }}</strong>
-            <span class="subtle">Opening amount plus monthly balances</span>
-          </article>
-          <article class="card">
-            <span class="card-label">Imported transactions</span>
-            <strong>{{ transactions|length }}</strong>
-            <span class="subtle">Duplicate candidates remain visible</span>
-          </article>
-        {% endif %}
+      <section class="summary-groups panel" id="financial-summary" aria-label="Financial summary">
+        <section class="summary-group income-summary" aria-labelledby="income-summary-title">
+          <h2 id="income-summary-title">Income and monthly budget</h2>
+          <dl class="summary-list">
+            <div class="summary-row summary-income">
+              <dt>{{ salary_labels[0] }}{{ " monthly default" if not month else "" }}</dt>
+              <dd>{{ format_minor(summary_salary_one) }}</dd>
+            </div>
+            <div class="summary-row summary-income">
+              <dt>{{ salary_labels[1] }}{{ " monthly default" if not month else "" }}</dt>
+              <dd>{{ format_minor(summary_salary_two) }}</dd>
+            </div>
+            <div class="summary-row summary-mortgage">
+              <dt>{{ mortgage_label }}{{ " monthly default" if not month else "" }}</dt>
+              <dd>{{ format_minor(summary_mortgage) }}</dd>
+            </div>
+            <div class="summary-row summary-budget">
+              <dt>Budget <small>Income after mortgage</small></dt>
+              <dd>{{ format_minor(summary_budget) }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="summary-group period-summary" aria-labelledby="period-summary-title">
+          <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
+          <dl class="summary-list">
+            <div class="summary-row">
+              <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
+              <dd>{{ format_minor(year_spending) }}</dd>
+            </div>
+            {% if month %}
+              <div class="summary-row">
+                <dt>Monthly balance</dt>
+                <dd>{{ format_minor(year_balance) }}</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Cumulative savings {{ selected_title }}</dt>
+                <dd>{{ format_minor(year_details[month - 1].summary.annual_total_minor) }}</dd>
+              </div>
+            {% else %}
+              <div class="summary-row summary-budget">
+                <dt>Year-end cumulative savings <small>Opening amount plus monthly balances</small></dt>
+                <dd>{{ format_minor(year_balance) }}</dd>
+              </div>
+            {% endif %}
+          </dl>
+          {% if not month %}
+            <p class="summary-count"><strong>Imported transactions:</strong> {{ transactions|length }} <span>Duplicate candidates remain visible</span></p>
+          {% endif %}
+        </section>
       </section>
 
       {% if not month %}

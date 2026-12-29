@@ -67,7 +67,7 @@ CHART_COLORS = (
     "#bb7b42",
 )
 SALARY_LABELS = ("Dorotka", "Szymon")
-MORTGAGE_LABEL = "Kredyt"
+MORTGAGE_LABEL = "Mortgage"
 
 
 def _format_minor(value: int) -> str:
