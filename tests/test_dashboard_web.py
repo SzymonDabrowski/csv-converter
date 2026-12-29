@@ -84,6 +84,14 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Mortgage", response.data)
         self.assertIn(b'aria-labelledby="period-summary-title"', response.data)
         self.assertIn(b"Month overview", response.data)
+        self.assertRegex(
+            response.data,
+            rb'<div class="summary-row summary-mortgage">\s*<dt>Spending',
+        )
+        self.assertRegex(
+            response.data,
+            rb'<div class="summary-row summary-income">\s*<dt>Monthly balance</dt>',
+        )
         self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
@@ -167,7 +175,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Actual transactions", response.data)
         self.assertIn(b"Year overview", response.data)
         self.assertIn(b"Year income", response.data)
-        self.assertIn(b"summary-year-income", response.data)
+        self.assertIn(
+            b'class="summary-row summary-year-income summary-income"', response.data
+        )
+        self.assertIn(b'class="summary-row summary-mortgage"', response.data)
         self.assertIn("36 000,00".encode("utf-8"), response.data)
         self.assertNotIn(b"Dorotka monthly default", response.data)
         self.assertNotIn(b"Mortgage monthly default", response.data)
@@ -179,7 +190,9 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="balance-gridline"', response.data)
         self.assertIn(b'class="balance-axis-label"', response.data)
         self.assertIn(b'id="savings-hover-detail"', response.data)
-        self.assertIn(b'data-chart-detail="Jan:', response.data)
+        self.assertIn(b'data-chart-tooltip="Jan:', response.data)
+        self.assertIn(b'class="balance-point-target"', response.data)
+        self.assertIn(b'<text x="0"', response.data)
         self.assertIn(b"Forecast", response.data)
 
     def test_monthly_spending_chart_includes_priority_breakdown(self):
@@ -210,6 +223,8 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'data-stack-height="', response.data)
         self.assertIn(b'data-priority="Have to have"', response.data)
         self.assertIn(b'data-amount="-2,00 z\xc5\x82"', response.data)
+        self.assertIn(b'id="chart-tooltip" aria-hidden="true" hidden', response.data)
+        self.assertIn(b'data-chart-tooltip="February: 13,00 z\xc5\x82"', response.data)
         self.assertIn(b'class="chart-legend year-chart-legend"', response.data)
         self.assertIn(
             b'class="chart-legend year-chart-legend" aria-label="Spending priorities" hidden',

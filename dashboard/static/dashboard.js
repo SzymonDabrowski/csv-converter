@@ -30,10 +30,10 @@ if (importDialog) {
   });
 }
 
-const monthlyChartView = document.querySelector("#monthly-chart-view");
-if (monthlyChartView) {
-  const monthlyChart = document.querySelector(".year-chart");
-  const priorityLegend = document.querySelector(".year-chart-legend");
+function initializeMonthlyChart(section) {
+  const monthlyChartView = section.querySelector("#monthly-chart-view");
+  const monthlyChart = section.querySelector(".year-chart");
+  const priorityLegend = section.querySelector(".year-chart-legend");
   const priorityButtons = priorityLegend.querySelectorAll(
     ".chart-priority-legend-button",
   );
@@ -95,8 +95,10 @@ if (monthlyChartView) {
 
       if (!showPriorityBreakdown) {
         bar.style.height = `${column.dataset.totalHeight}px`;
-        column.title = `${column.dataset.month}: ${column.dataset.total}`;
-        column.setAttribute("aria-label", column.title);
+        column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+          column.classList.contains("forecast-column") ? " forecast" : ""
+        }`;
+        column.setAttribute("aria-label", column.dataset.chartTooltip);
         return;
       }
 
@@ -131,13 +133,16 @@ if (monthlyChartView) {
             negativeOffset += 5;
           }
         });
-        column.title = `${column.dataset.month}: ${column.dataset.total}; ${segments
+        const forecast = column.classList.contains("forecast-column");
+        column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+          forecast ? " forecast\nActual priority breakdown:" : ""
+        }\n${segments
           .map(
             (segment) =>
               `${segment.dataset.priority}: ${segment.dataset.amount}`,
           )
-          .join("; ")}`;
-        column.setAttribute("aria-label", column.title);
+          .join("\n")}`;
+        column.setAttribute("aria-label", column.dataset.chartTooltip);
         return;
       }
 
@@ -153,10 +158,12 @@ if (monthlyChartView) {
           highlight.classList.add("is-negative");
         }
       }
-      column.title = `${column.dataset.month}: ${column.dataset.total}; ${selectedPriority}: ${
+      column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+        column.classList.contains("forecast-column") ? " forecast\nActual " : "\n"
+      }${selectedPriority}: ${
         highlight ? highlight.dataset.amount : "0,00 zł"
       }`;
-      column.setAttribute("aria-label", column.title);
+      column.setAttribute("aria-label", column.dataset.chartTooltip);
     });
   }
 
@@ -174,6 +181,11 @@ if (monthlyChartView) {
     });
   });
   updateMonthlyChart();
+}
+
+const monthlySpending = document.querySelector("#monthly-spending");
+if (monthlySpending) {
+  initializeMonthlyChart(monthlySpending);
 }
 
 const spendingChartPanel = document.querySelector(".priority-chart-panel");
@@ -275,29 +287,49 @@ if (spendingChartPanel) {
   spendingChartPanel.addEventListener("focusout", handleChartExit);
 }
 
-function getSavingsPoint(target) {
-  return target instanceof Element ? target.closest(".balance-point") : null;
+function getTooltipTarget(target) {
+  return target instanceof Element
+    ? target.closest("[data-chart-tooltip]")
+    : null;
 }
-function showSavingsValue(event) {
-  const point = getSavingsPoint(event.target);
-  if (point) {
+
+function showChartTooltip(event) {
+  const target = getTooltipTarget(event.target);
+  if (!target) {
+    return;
+  }
+  const tooltip = document.querySelector("#chart-tooltip");
+  tooltip.textContent = target.dataset.chartTooltip;
+  tooltip.hidden = false;
+  const bounds = target.getBoundingClientRect();
+  const x = event.type.startsWith("pointer") ? event.clientX : bounds.left;
+  const y = event.type.startsWith("pointer") ? event.clientY : bounds.top;
+  const tooltipBounds = tooltip.getBoundingClientRect();
+  tooltip.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - tooltipBounds.width - 8))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(y + 12, window.innerHeight - tooltipBounds.height - 8))}px`;
+  if (target.classList.contains("balance-point-target")) {
     document.querySelector("#savings-hover-detail").textContent =
-      point.dataset.chartDetail;
+      target.dataset.chartTooltip;
   }
 }
-function clearSavingsValue(event) {
-  const point = getSavingsPoint(event.target);
-  const nextPoint = getSavingsPoint(event.relatedTarget);
-  if (point && !nextPoint) {
+
+function hideChartTooltip(event) {
+  const target = getTooltipTarget(event.target);
+  if (!target || target === getTooltipTarget(event.relatedTarget)) {
+    return;
+  }
+  document.querySelector("#chart-tooltip").hidden = true;
+  if (target.classList.contains("balance-point-target")) {
     document.querySelector("#savings-hover-detail").textContent =
       "Hover over or focus a month to see its value.";
   }
 }
 
-document.addEventListener("pointerover", showSavingsValue);
-document.addEventListener("pointerout", clearSavingsValue);
-document.addEventListener("focusin", showSavingsValue);
-document.addEventListener("focusout", clearSavingsValue);
+document.addEventListener("pointerover", showChartTooltip);
+document.addEventListener("pointermove", showChartTooltip);
+document.addEventListener("pointerout", hideChartTooltip);
+document.addEventListener("focusin", showChartTooltip);
+document.addEventListener("focusout", hideChartTooltip);
 
 function createCompletionCell(row, message) {
   const cell = document.createElement("td");
@@ -371,6 +403,9 @@ function updateDashboardSections(refreshedDocument, selectors) {
     const refreshedSection = refreshedDocument.querySelector(selector);
     if (currentSection && refreshedSection) {
       currentSection.replaceWith(refreshedSection);
+      if (selector === "#monthly-spending") {
+        initializeMonthlyChart(refreshedSection);
+      }
     } else if (currentSection) {
       currentSection.remove();
     } else if (selector === "#flash-messages" && refreshedSection) {

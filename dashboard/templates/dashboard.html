@@ -227,17 +227,17 @@
           <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
           <dl class="summary-list">
             {% if not month %}
-              <div class="summary-row summary-year-income">
+              <div class="summary-row summary-year-income summary-income">
                 <dt>Year income</dt>
                 <dd>{{ format_minor(year_income) }}</dd>
               </div>
             {% endif %}
-            <div class="summary-row">
+            <div class="summary-row summary-mortgage">
               <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
               <dd>{{ format_minor(year_spending) }}</dd>
             </div>
             {% if month %}
-              <div class="summary-row">
+              <div class="summary-row summary-income">
                 <dt>Monthly balance</dt>
                 <dd>{{ format_minor(year_balance) }}</dd>
               </div>
@@ -284,7 +284,7 @@
                data-total-height="{{ point.height }}"
                data-positive-height="{{ point.positive_height }}"
                aria-label="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}"
-               title="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}">
+               data-chart-tooltip="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}">
               <span class="chart-value">{{ format_minor(point.value) }}</span>
               <span class="chart-bar" style="height: {{ point.height }}px">
                 {% for priority in point.priorities %}
@@ -418,16 +418,15 @@
         <div class="balance-chart-wrap">
           <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}">
             {% for tick in scale_ticks %}
-              {% if tick.value != 0 %}<line x1="150" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
-              <text x="140" y="{{ tick.y + 4 }}" text-anchor="end" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
+              {% if tick.value != 0 %}<line x1="{{ savings_plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
+              <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
             {% endfor %}
-            <line x1="150" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>
+            <line x1="{{ savings_plot_left }}" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>
             {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
             {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
             {% for point in savings_points %}
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}" tabindex="0" data-chart-detail="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}" aria-label="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}">
-                <title>{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}</title>
-              </circle>
+              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
+              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}" aria-label="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}"></circle>
               <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label">{{ point.month }}</text>
             {% endfor %}
           </svg>
@@ -618,5 +617,6 @@
       </section>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
     </main>
+    <div class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden></div>
   </body>
 </html>

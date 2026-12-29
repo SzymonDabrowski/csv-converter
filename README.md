@@ -92,15 +92,16 @@ negative amounts, a zero label and guide line mark the change in direction.
 Use the chart option to show empty categories in both the matrix and chart. The
 year view charts monthly spending and cumulative savings; the monthly spending
 chart can show total spending or stack all priorities. Click a priority in the
-legend to highlight it, and click it again to restore the full stack. A monthly
-balance table shows actual and forecast values, with forecast months
-marked separately. Enter two salary defaults and a mortgage; month-specific
-values can override them. The summary labels default to Dorotka, Szymon, and
-Mortgage. Each year has an opening amount and monthly spending forecast. The
-initial forecast is 3,214 PLN per month; future months use the forecast unless
-you set a monthly override. Monthly balance is income minus mortgage minus
-spending, and the annual total adds each month's balance to the year's opening
-amount. Repeated transactions are imported rather than discarded and are
+legend to highlight it, and click it again to restore the full stack. Hover or
+focus a chart point or bar for its value; the all-priorities view shows each
+priority on a separate line. A monthly balance table shows actual and forecast
+values, with forecast months marked separately. Enter two salary defaults and a
+mortgage; month-specific values can override them. The summary labels default
+to Dorotka, Szymon, and Mortgage. Each year has an opening amount and monthly
+spending forecast. The initial forecast is 3,214 PLN per month; future months
+use the forecast unless you set a monthly override. Monthly balance is income
+minus mortgage minus spending, and the annual total adds each month's balance
+to the year's opening amount. Repeated transactions are imported rather than discarded and are
 marked as possible duplicates for review. Transactions can also be added by
 hand, including negative amounts for refunds; matching manual entries are
 flagged as possible duplicates. Future months continue to use their spending

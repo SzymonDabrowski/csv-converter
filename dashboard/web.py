@@ -343,7 +343,10 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             maximum_balance += 1
         plot_top = 18
         plot_bottom = 188
-        plot_left = 150
+        plot_left = max(
+            70,
+            7 * max(len(_format_minor(value)) for value in balance_values + [0]) + 10,
+        )
         plot_right = 884
         plot_span = maximum_balance - minimum_balance
         scale_ticks = []
@@ -498,6 +501,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             chart_categories=chart_category_data,
             savings_points=savings_points,
             scale_ticks=scale_ticks,
+            savings_plot_left=plot_left,
             actual_line=actual_line,
             forecast_line=forecast_line,
             zero_y=zero_y,

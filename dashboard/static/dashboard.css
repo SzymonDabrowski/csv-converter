@@ -815,10 +815,42 @@ h3 {
   fill: #2f9466;
   stroke: #fff;
   stroke-width: 2;
+  pointer-events: none;
 }
 
 .forecast-point {
   fill: #4385bc;
+}
+
+.balance-point-target {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.balance-point-target:focus-visible {
+  outline: none;
+  stroke: #17231c;
+  stroke-width: 1;
+}
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 30;
+  max-width: min(22rem, calc(100vw - 1rem));
+  border: 1px solid #cbd7ce;
+  border-radius: 0.4rem;
+  padding: 0.5rem 0.65rem;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(23 60 44 / 18%);
+  color: #1b2b25;
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.chart-tooltip[hidden] {
+  display: none;
 }
 
 .monthly-savings {
