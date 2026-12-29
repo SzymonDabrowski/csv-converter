@@ -127,7 +127,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(
             b'data-chart-detail="AGD: Essential: -4,00 z\xc5\x82"', response.data
         )
-        self.assertIn(b'class="chart-hover-detail" role="status"', response.data)
+        self.assertIn(
+            b'<p class="chart-hover-detail" role="status" aria-live="polite"></p>',
+            response.data,
+        )
         self.assertIn('title="Jedzenie: 10,00 zł"'.encode("utf-8"), response.data)
         self.assertIn('title="AGD: -4,00 zł"'.encode("utf-8"), response.data)
         self.assertIn(

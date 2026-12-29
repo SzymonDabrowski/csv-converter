@@ -376,7 +376,7 @@
                   </div>
                 {% endfor %}
               </div>
-              <p class="chart-hover-detail" role="status" aria-live="polite" hidden></p>
+              <p class="chart-hover-detail" role="status" aria-live="polite"></p>
               <div class="chart-legend">
                 {% for category in chart_categories %}
                   <span data-empty-category="{{ 'true' if category.empty else 'false' }}"{% if category.empty %} hidden{% else %} tabindex="0"{% endif %} data-chart-category="{{ category.category }}" data-chart-detail="{{ category.category }}: {{ format_minor(category.total_minor) }}"><i style="background: {{ category.color }}"></i>{{ category.category }}</span>

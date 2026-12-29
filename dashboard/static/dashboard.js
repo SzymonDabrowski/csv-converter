@@ -216,7 +216,6 @@ if (spendingChartPanel) {
       );
     });
     chartDetail.textContent = target.dataset.chartDetail;
-    chartDetail.hidden = false;
   }
 
   function clearChartCategory() {
@@ -225,7 +224,6 @@ if (spendingChartPanel) {
       chartTarget.classList.remove("is-active"),
     );
     chartDetail.textContent = "";
-    chartDetail.hidden = true;
   }
 
   function handleChartExit(event) {

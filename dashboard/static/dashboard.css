@@ -748,10 +748,15 @@ h3 {
 }
 
 .chart-hover-detail {
+  min-height: 1.2em;
   margin: 0.35rem 0 0;
+  overflow: hidden;
   color: #3e4f46;
   font-size: var(--font-size-small);
   font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .balance-chart-wrap {
