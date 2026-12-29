@@ -8,6 +8,8 @@
 - The converter's `.csv` output is tab-delimited. Do not assume comma-delimited input or output.
 - Run tests with `python -m unittest discover -s tests -v`.
 - Avoid adding dependencies when the standard library or existing project code is sufficient.
+- Once the feature is implemented, ask the user to review and confirm that it meets the requirements before committing or merging the changes.
+- Commit automatically only if user explicitly allowed it.
 
 ## Local finance dashboard direction
 
