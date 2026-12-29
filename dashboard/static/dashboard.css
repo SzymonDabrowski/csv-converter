@@ -673,6 +673,29 @@ h3 {
   display: none;
 }
 
+.year-chart-legend button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.year-chart-legend button[aria-pressed="true"] {
+  border-color: #aebdb2;
+  background: #edf1ed;
+  font-weight: 600;
+}
+
+.year-chart-legend button:focus-visible {
+  outline: 2px solid #17231c;
+  outline-offset: 2px;
+}
+
 [data-chart-category] {
   transition:
     opacity 120ms ease,

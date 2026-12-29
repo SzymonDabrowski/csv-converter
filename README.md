@@ -91,8 +91,9 @@ negative amounts left, and each row shows net spending. When a month has
 negative amounts, a zero label and guide line mark the change in direction.
 Use the chart option to show empty categories in both the matrix and chart. The
 year view charts monthly spending and cumulative savings; the monthly spending
-chart can show total spending, stack all priorities, or highlight one priority.
-A monthly balance table shows actual and forecast values, with forecast months
+chart can show total spending or stack all priorities. Click a priority in the
+legend to highlight it, and click it again to restore the full stack. A monthly
+balance table shows actual and forecast values, with forecast months
 marked separately. Enter two salary defaults and a mortgage; month-specific
 values can override them. The summary labels default to Dorotka, Szymon, and
 Mortgage. Each year has an opening amount and monthly spending forecast. The

@@ -160,11 +160,15 @@ class DashboardWebTests(unittest.TestCase):
         response = self.client.get("/?year=2026")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'id="monthly-priority-highlight"', response.data)
+        self.assertIn(b'id="monthly-chart-view"', response.data)
         self.assertIn(b'<option value="">Total spending</option>', response.data)
         self.assertIn(b'<option value="all">All priorities</option>', response.data)
-        self.assertIn(b'<option value="Essential">Essential</option>', response.data)
+        self.assertNotIn(b'<option value="Essential">', response.data)
         self.assertIn(b'data-priority="Essential"', response.data)
+        self.assertIn(
+            b'class="chart-priority-legend-button" data-priority="Essential" aria-pressed="false"',
+            response.data,
+        )
         self.assertIn(b'data-amount="10,00 z\xc5\x82"', response.data)
         self.assertIn(b'data-stack-height="', response.data)
         self.assertIn(b'data-priority="Have to have"', response.data)

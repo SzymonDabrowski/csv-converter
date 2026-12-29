@@ -464,7 +464,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             year_details=year_details,
             year_spending=selected_spending,
             year_balance=selected_balance,
-            chart_priorities=spending_matrix.priorities,
             chart_priority_legend=chart_priority_legend,
             is_forecast=selected_forecast,
             selected_budget=selected_budget,

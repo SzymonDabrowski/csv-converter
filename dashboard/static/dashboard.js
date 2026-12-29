@@ -17,21 +17,56 @@ if (importDialog) {
   });
 }
 
-const monthlyPriorityHighlight = document.querySelector(
-  "#monthly-priority-highlight",
-);
-if (monthlyPriorityHighlight) {
+const monthlyChartView = document.querySelector("#monthly-chart-view");
+if (monthlyChartView) {
   const monthlyChart = document.querySelector(".year-chart");
   const priorityLegend = document.querySelector(".year-chart-legend");
-  monthlyPriorityHighlight.addEventListener("change", () => {
-    const selectedPriority = monthlyPriorityHighlight.value;
-    const showAllPriorities = selectedPriority === "all";
-    priorityLegend.hidden = !selectedPriority;
+  const priorityButtons = priorityLegend.querySelectorAll(
+    ".chart-priority-legend-button",
+  );
+  let highlightedPriority = "";
+  const initialUrl = new URL(window.location.href);
+  const initialPriority = Array.from(priorityButtons).find(
+    (button) =>
+      button.dataset.priority === initialUrl.searchParams.get("chart_priority"),
+  );
+  if (initialUrl.searchParams.get("chart_view") === "all") {
+    monthlyChartView.value = "all";
+    highlightedPriority = initialPriority ? initialPriority.dataset.priority : "";
+  }
+
+  function updateMonthlyChart() {
+    const showPriorityBreakdown = monthlyChartView.value === "all";
+    const showAllPriorities = showPriorityBreakdown && !highlightedPriority;
+    const selectedPriority = showPriorityBreakdown ? highlightedPriority : "";
+    const chartUrl = new URL(window.location.href);
+    if (showPriorityBreakdown) {
+      chartUrl.searchParams.set("chart_view", "all");
+    } else {
+      chartUrl.searchParams.delete("chart_view");
+    }
+    if (selectedPriority) {
+      chartUrl.searchParams.set("chart_priority", selectedPriority);
+    } else {
+      chartUrl.searchParams.delete("chart_priority");
+    }
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${chartUrl.pathname}${chartUrl.search}${chartUrl.hash}`,
+    );
+    priorityLegend.hidden = !showPriorityBreakdown;
     monthlyChart.classList.toggle("is-priority-stacked", showAllPriorities);
     monthlyChart.classList.toggle(
       "is-priority-highlighted",
-      Boolean(selectedPriority) && !showAllPriorities,
+      Boolean(selectedPriority),
     );
+    priorityButtons.forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.priority === selectedPriority),
+      );
+    });
     monthlyChart.querySelectorAll(".chart-column").forEach((column) => {
       const segments = Array.from(
         column.querySelectorAll(".chart-priority-highlight"),
@@ -45,7 +80,7 @@ if (monthlyPriorityHighlight) {
         segment.style.top = "";
       });
 
-      if (!selectedPriority) {
+      if (!showPriorityBreakdown) {
         bar.style.height = `${column.dataset.totalHeight}px`;
         column.title = `${column.dataset.month}: ${column.dataset.total}`;
         column.setAttribute("aria-label", column.title);
@@ -110,7 +145,22 @@ if (monthlyPriorityHighlight) {
       }`;
       column.setAttribute("aria-label", column.title);
     });
+  }
+
+  monthlyChartView.addEventListener("change", () => {
+    highlightedPriority = "";
+    updateMonthlyChart();
   });
+  priorityButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      highlightedPriority =
+        highlightedPriority === button.dataset.priority
+          ? ""
+          : button.dataset.priority;
+      updateMonthlyChart();
+    });
+  });
+  updateMonthlyChart();
 }
 
 const spendingChartPanel = document.querySelector(".priority-chart-panel");

@@ -247,13 +247,10 @@
             <h2>Monthly spending</h2>
           </div>
           <div class="year-chart-controls">
-            <label for="monthly-priority-highlight">Chart view</label>
-            <select id="monthly-priority-highlight">
+            <label for="monthly-chart-view">Chart view</label>
+            <select id="monthly-chart-view">
               <option value="">Total spending</option>
               <option value="all">All priorities</option>
-              {% for priority in chart_priorities %}
-                <option value="{{ priority }}">{{ priority }}</option>
-              {% endfor %}
             </select>
             <span class="subtle">Forecast bars are outlined</span>
           </div>
@@ -287,7 +284,9 @@
         </div>
         <div class="chart-legend year-chart-legend" aria-label="Spending priorities" hidden>
           {% for priority in chart_priority_legend %}
-            <span><i style="background: {{ priority.color }}"></i>{{ priority.name }}</span>
+            <button type="button" class="chart-priority-legend-button" data-priority="{{ priority.name }}" aria-pressed="false">
+              <i style="background: {{ priority.color }}" aria-hidden="true"></i>{{ priority.name }}
+            </button>
           {% endfor %}
         </div>
       </section>
