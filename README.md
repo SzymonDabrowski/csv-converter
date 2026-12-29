@@ -103,8 +103,8 @@ spending forecast. The initial forecast is 3,214 PLN per month; future months
 use the forecast unless you set a monthly override. Monthly balance is income
 minus mortgage minus spending, and the annual total adds each month's balance
 to the year's opening amount. Repeated transactions are imported rather than discarded and are
-marked as possible duplicates for review. Transactions can also be added by
-hand, including negative amounts for refunds; matching manual entries are
+marked as possible duplicates next to their descriptions. Transactions can also
+be added by hand, including negative amounts for refunds; matching manual entries are
 flagged as possible duplicates. Use Review duplicates above the transactions
 table to compare matching entries for the selected period and choose which to
 keep. Unselected entries are removed only after confirmation and remain in

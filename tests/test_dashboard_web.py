@@ -704,6 +704,23 @@ class DashboardWebTests(unittest.TestCase):
                         b"Enter valid minimum and maximum amounts", response.data
                     )
 
+    def test_duplicate_badge_appears_after_description(self):
+        duplicate = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        other = "20.11.2026\tTransport\tEssential\t3,00\tBus\n"
+        import_normalized_csv(self.database_path, duplicate * 2 + other, "bank.csv")
+
+        response = self.client.get("/?year=2026&month=11")
+        table = response.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertNotIn(b"<th>Review</th>", table)
+        self.assertEqual(
+            table.count(
+                b'<td>Shop <span class="badge duplicate">Possible duplicate</span></td>'
+            ),
+            2,
+        )
+        self.assertIn(b"<td>Bus</td>", table)
+        self.assertIn(b"Review duplicates</button>", response.data)
+
     def test_duplicate_actions_require_confirmation_and_update_candidates(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
         import_normalized_csv(self.database_path, row + row, "duplicates.csv")

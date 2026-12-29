@@ -682,7 +682,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th>Review</th></tr>
+                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th></tr>
               </thead>
               <tbody>
                 {% for transaction in transactions %}
@@ -691,14 +691,7 @@
                     <td>{{ transaction.category }}</td>
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
-                    <td>{{ transaction.description }}</td>
-                    <td class="transaction-review">
-                      {% if transaction.duplicate_candidate %}
-                        <span class="badge duplicate">Possible duplicate</span>
-                      {% else %}
-                        <span class="subtle">—</span>
-                      {% endif %}
-                    </td>
+                    <td>{{ transaction.description }}{% if transaction.duplicate_candidate %} <span class="badge duplicate">Possible duplicate</span>{% endif %}</td>
                   </tr>
                 {% endfor %}
               </tbody>
