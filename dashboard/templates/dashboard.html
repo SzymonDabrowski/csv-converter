@@ -300,13 +300,18 @@
           </div>
           {% if not month %}<span class="subtle">Actual imported transactions</span>{% endif %}
         </div>
-        <div class="spending-layout">
+        <div class="spending-layout{% if month %} has-priority-chart{% endif %}">
           <div class="table-wrap">
             {% if not spending_matrix.rows %}
               <p class="empty-state">No imported spending for this period yet.</p>
             {% endif %}
             {% if spending_table_rows %}
               <table class="matrix">
+                <colgroup>
+                  <col class="matrix-category-column">
+                  <col class="matrix-priority-column" span="{{ spending_matrix.priorities|length }}">
+                  <col class="matrix-total-column">
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Category</th>
