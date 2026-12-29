@@ -384,13 +384,13 @@
                       {% if group.negative_segments %}
                         <div class="diverging-stack negative-stack" style="width: {{ group.negative_width }}%">
                           {% for segment in group.negative_segments %}
-                            <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                            <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" data-chart-tooltip="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
                           {% endfor %}
                         </div>
                       {% endif %}
                       <div class="diverging-stack positive-stack" style="width: {{ group.positive_width }}%">
                         {% for segment in group.positive_segments %}
-                          <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" title="{{ segment.category }}: {{ format_minor(segment.amount) }}" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
+                          <span class="diverging-segment" data-chart-category="{{ segment.category }}" data-chart-detail="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" data-chart-tooltip="{{ segment.category }}: {{ group.priority }}: {{ format_minor(segment.amount) }}" role="img" aria-label="{{ segment.category }}, {{ group.priority }}: {{ format_minor(segment.amount) }}" tabindex="0" style="width: {{ segment.width }}%; background: {{ segment.color }}"></span>
                         {% endfor %}
                       </div>
                     </div>

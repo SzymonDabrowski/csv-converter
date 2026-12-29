@@ -155,8 +155,14 @@ class DashboardWebTests(unittest.TestCase):
             b'<p class="chart-hover-detail" role="status" aria-live="polite"></p>',
             response.data,
         )
-        self.assertIn('title="Jedzenie: 10,00 zł"'.encode("utf-8"), response.data)
-        self.assertIn('title="AGD: -4,00 zł"'.encode("utf-8"), response.data)
+        self.assertIn(
+            'data-chart-tooltip="Jedzenie: Essential: 10,00 zł"'.encode("utf-8"),
+            response.data,
+        )
+        self.assertIn(
+            'data-chart-tooltip="AGD: Essential: -4,00 zł"'.encode("utf-8"),
+            response.data,
+        )
         self.assertIn(
             'class="priority-total">6,00 zł</strong>'.encode("utf-8"), response.data
         )

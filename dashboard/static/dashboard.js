@@ -188,8 +188,16 @@ if (monthlySpending) {
   initializeMonthlyChart(monthlySpending);
 }
 
-const spendingChartPanel = document.querySelector(".priority-chart-panel");
-if (spendingChartPanel) {
+let spendingChartResizeHandler;
+function initializeSpendingChart(section) {
+  if (spendingChartResizeHandler) {
+    window.removeEventListener("resize", spendingChartResizeHandler);
+    spendingChartResizeHandler = null;
+  }
+  const spendingChartPanel = section.querySelector(".priority-chart-panel");
+  if (!spendingChartPanel) {
+    return;
+  }
   const chartDetail = spendingChartPanel.querySelector(".chart-hover-detail");
   const chartTargets = spendingChartPanel.querySelectorAll(
     "[data-chart-category]",
@@ -201,7 +209,7 @@ if (spendingChartPanel) {
     const chartTracks = priorityChart.querySelectorAll(".diverging-track");
     const firstTrack = chartTracks[0];
     const lastTrack = chartTracks[chartTracks.length - 1];
-    const positionZeroLine = () => {
+    spendingChartResizeHandler = () => {
       const chartBounds = priorityChart.getBoundingClientRect();
       const firstTrackBounds = firstTrack.getBoundingClientRect();
       const lastTrackBounds = lastTrack.getBoundingClientRect();
@@ -221,8 +229,8 @@ if (spendingChartPanel) {
       }px`;
     };
 
-    positionZeroLine();
-    window.addEventListener("resize", positionZeroLine);
+    spendingChartResizeHandler();
+    window.addEventListener("resize", spendingChartResizeHandler);
   }
 
   function getChartTarget(target) {
@@ -285,6 +293,11 @@ if (spendingChartPanel) {
     }
   });
   spendingChartPanel.addEventListener("focusout", handleChartExit);
+}
+
+const spendingBreakdown = document.querySelector("#spending-breakdown");
+if (spendingBreakdown) {
+  initializeSpendingChart(spendingBreakdown);
 }
 
 function getTooltipTarget(target) {
@@ -405,6 +418,8 @@ function updateDashboardSections(refreshedDocument, selectors) {
       currentSection.replaceWith(refreshedSection);
       if (selector === "#monthly-spending") {
         initializeMonthlyChart(refreshedSection);
+      } else if (selector === "#spending-breakdown") {
+        initializeSpendingChart(refreshedSection);
       }
     } else if (currentSection) {
       currentSection.remove();
