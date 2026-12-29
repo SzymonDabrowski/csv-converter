@@ -2,6 +2,19 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+document.addEventListener("click", (event) => {
+  const dismissButton = event.target.closest(".dismiss-message");
+  if (!dismissButton) {
+    return;
+  }
+  const message = dismissButton.closest(".message");
+  const messages = message.closest("#flash-messages");
+  message.remove();
+  if (!messages.querySelector(".message")) {
+    messages.remove();
+  }
+});
+
 const importDialog = document.querySelector("#import-dialog");
 if (importDialog) {
   document

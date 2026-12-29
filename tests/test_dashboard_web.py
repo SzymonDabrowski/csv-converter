@@ -88,6 +88,18 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
 
+    def test_flash_messages_have_a_dismiss_control(self):
+        self.client.post(
+            "/budget/year",
+            data={"year": "2026", "opening_balance": "", "forecast": "invalid"},
+        )
+
+        response = self.client.get("/?year=2026")
+
+        self.assertIn(b'class="message error"', response.data)
+        self.assertIn(b'class="dismiss-message" type="button"', response.data)
+        self.assertIn(b'aria-label="Dismiss message"', response.data)
+
     def test_empty_month_hides_empty_categories_by_default(self):
         response = self.client.get("/?year=2026&month=3")
 
