@@ -107,7 +107,8 @@ marked as possible duplicates for review. Transactions can also be added by
 hand, including negative amounts for refunds; matching manual entries are
 flagged as possible duplicates. Future months continue to use their spending
 forecast for budget and savings calculations. The transactions table supports
-25, 50, 100, or 250 rows per page. Clearing transaction data also removes
+25, 50, 100, or 250 rows per page, and page changes keep the table in view.
+Clearing transaction data also removes
 manual entries. The dashboard's `run.bat`
 explicit-file mode processes only the files selected for that import and writes
 the converter outputs into its temporary workspace.

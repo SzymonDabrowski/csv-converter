@@ -415,6 +415,9 @@ function updateDashboardSections(refreshedDocument, selectors) {
     const currentSection = document.querySelector(selector);
     const refreshedSection = refreshedDocument.querySelector(selector);
     if (currentSection && refreshedSection) {
+      if (selector === "#transactions" && paginationController) {
+        paginationController.abort();
+      }
       currentSection.replaceWith(refreshedSection);
       if (selector === "#monthly-spending") {
         initializeMonthlyChart(refreshedSection);
@@ -428,6 +431,122 @@ function updateDashboardSections(refreshedDocument, selectors) {
     }
   });
 }
+
+let paginationController = null;
+
+async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelector) {
+  if (paginationController) {
+    paginationController.abort();
+  }
+  const controller = new AbortController();
+  paginationController = controller;
+  const pages = document.querySelector("#transaction-pages");
+  const errorMessage = document.querySelector(".transaction-page-error");
+  pages.before(errorMessage);
+  pages.setAttribute("aria-busy", "true");
+  errorMessage.hidden = true;
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error("Could not load transactions. Please try again.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await response.text(),
+      "text/html",
+    );
+    const refreshedPages = refreshedDocument.querySelector("#transaction-pages");
+    if (!refreshedPages) {
+      throw new Error("Could not load transactions. Please try again.");
+    }
+    if (controller.signal.aborted || !pages.isConnected) {
+      return;
+    }
+    const oldAnchor = pages.querySelector(anchorSelector) || pages;
+    const oldTop = oldAnchor.getBoundingClientRect().top;
+    pages.replaceWith(refreshedPages);
+    const newAnchor = refreshedPages.querySelector(anchorSelector) || refreshedPages;
+    window.scrollBy(0, newAnchor.getBoundingClientRect().top - oldTop);
+    if (pushHistory) {
+      window.history.pushState(window.history.state, "", url);
+    }
+    const status = refreshedPages.querySelector(".transaction-pagination .subtle");
+    const pageLabel = refreshedPages.querySelector(".transaction-page-links span");
+    document.querySelector("#transaction-page-announcement").textContent = [
+      status.textContent.trim(),
+      pageLabel ? pageLabel.textContent.trim() : "",
+    ].filter(Boolean).join(". ");
+    if (focusSelector) {
+      const focusTarget =
+        refreshedPages.querySelector(focusSelector) ||
+        refreshedPages.querySelector(".transaction-page-links a") ||
+        refreshedPages.querySelector("select[name='per_page']");
+      if (focusTarget) {
+        focusTarget.focus({ preventScroll: true });
+      }
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      errorMessage.textContent =
+        "Could not load transactions. Please try again or reload the page.";
+      const anchor = pages.querySelector(anchorSelector);
+      if (anchor) {
+        anchor.before(errorMessage);
+      }
+      errorMessage.hidden = false;
+    }
+  } finally {
+    if (paginationController === controller) {
+      paginationController = null;
+      if (pages.isConnected) {
+        pages.removeAttribute("aria-busy");
+      }
+    }
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".transaction-page-links a");
+  if (
+    !link || event.defaultPrevented || event.button !== 0 ||
+    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  const url = new URL(window.location.href);
+  const linkUrl = new URL(link.href);
+  url.searchParams.set("page", linkUrl.searchParams.get("page"));
+  url.searchParams.set("per_page", linkUrl.searchParams.get("per_page"));
+  const label = link.textContent.trim();
+  const focusSelector = label === "Next"
+    ? ".transaction-page-links a:last-child"
+    : ".transaction-page-links a:first-child";
+  loadTransactionPage(url, ".transaction-page-links", true, focusSelector);
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest(".transaction-pagination form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const url = new URL(window.location.href);
+  const data = new FormData(form);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("per_page", data.get("per_page"));
+  loadTransactionPage(
+    url, ".transaction-pagination", true, ".transaction-pagination select",
+  );
+});
+
+window.addEventListener("popstate", () => {
+  if (document.querySelector("#transaction-pages")) {
+    loadTransactionPage(
+      new URL(window.location.href), ".transaction-page-links", false, null,
+    );
+  }
+});
 
 function updateClassifiedDashboard(refreshedDocument) {
   updateDashboardSections(refreshedDocument, [

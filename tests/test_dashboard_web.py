@@ -365,12 +365,18 @@ class DashboardWebTests(unittest.TestCase):
 
         self.assertEqual(first_page.status_code, 200)
         self.assertIn(b"Showing 1-25 of 27", first_page.data)
+        self.assertIn(b'id="transaction-pages"', first_page.data)
+        self.assertIn(b'id="transaction-page-announcement"', first_page.data)
+        self.assertIn(
+            b'class="transaction-page-error" role="alert" hidden', first_page.data
+        )
         self.assertIn(b'name="per_page"', first_page.data)
         self.assertIn(b'value="250"', first_page.data)
         self.assertIn(b"Next", first_page.data)
         self.assertEqual(first_page.data.count(b'id="transaction-row-'), 25)
         self.assertEqual(second_page.data.count(b'id="transaction-row-'), 2)
         self.assertIn(b"Showing 26-27 of 27", second_page.data)
+        self.assertIn(b">Previous</a>", second_page.data)
         self.assertIn(b"Imported transactions:</strong> 27", first_page.data)
         self.assertIn(b"Imported transactions:</strong> 27", second_page.data)
         all_rows = self.client.get("/?year=2026&per_page=50")

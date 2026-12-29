@@ -482,6 +482,9 @@
             <button type="submit">Add transaction</button>
           </form>
         </details>
+        <p class="transaction-page-error" role="alert" hidden></p>
+        <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
+        <div id="transaction-pages">
         <div class="transaction-pagination">
           <span class="subtle">
             {% if transaction_count %}
@@ -565,6 +568,7 @@
             {% endif %}
           </nav>
         {% endif %}
+        </div>
       </section>
 
       <section class="panel">
