@@ -482,27 +482,43 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         balance_values = [
             details.summary.annual_total_minor for details in year_details
         ]
-        minimum_balance = min([0] + balance_values)
-        maximum_balance = max([0] + balance_values)
-        if minimum_balance == maximum_balance:
-            maximum_balance += 1
+        minimum_value = min(balance_values)
+        maximum_value = max(balance_values)
+        value_range = maximum_value - minimum_value
+        if not value_range:
+            padding = max(1, abs(minimum_value) // 100)
+            minimum_value -= padding
+            maximum_value += padding
+            value_range = maximum_value - minimum_value
+        desired_step = (value_range + 1) // 2
+        magnitude = 10 ** (len(str(desired_step)) - 1)
+        tick_step = next(
+            step
+            for step in (
+                magnitude,
+                2 * magnitude,
+                5 * magnitude // 2,
+                5 * magnitude,
+                10 * magnitude,
+            )
+            if step >= desired_step
+        )
+        minimum_tick = minimum_value // tick_step * tick_step
+        maximum_tick = -(-maximum_value // tick_step) * tick_step
+        padding = max(1, tick_step // 20)
+        minimum_balance = minimum_tick - padding
+        maximum_balance = maximum_tick + padding
         plot_top = 18
         plot_bottom = 188
         plot_left = max(
             70,
-            7 * max(len(_format_minor(value)) for value in balance_values + [0]) + 10,
+            7 * max(len(_format_minor(value)) for value in (minimum_tick, maximum_tick))
+            + 10,
         )
         plot_right = 884
         plot_span = maximum_balance - minimum_balance
         scale_ticks = []
-        for value in sorted(
-            {
-                minimum_balance,
-                (minimum_balance + maximum_balance) // 2,
-                maximum_balance,
-            },
-            reverse=True,
-        ):
+        for value in range(maximum_tick, minimum_tick - 1, -tick_step):
             scale_ticks.append(
                 {
                     "value": value,
@@ -530,7 +546,11 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         forecast_points = [point for point in savings_points if point["forecast"]]
         if actual_points and forecast_points:
             forecast_points.insert(0, actual_points[-1])
-        zero_y = plot_top + maximum_balance * (plot_bottom - plot_top) / plot_span
+        zero_y = (
+            plot_top + maximum_balance * (plot_bottom - plot_top) / plot_span
+            if minimum_balance <= 0 <= maximum_balance
+            else None
+        )
         actual_line = " ".join(
             "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in actual_points
         )

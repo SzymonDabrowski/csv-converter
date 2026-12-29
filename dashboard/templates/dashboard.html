@@ -461,7 +461,7 @@
               {% if tick.value != 0 %}<line x1="{{ savings_plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
               <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
             {% endfor %}
-            <line x1="{{ savings_plot_left }}" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>
+            {% if zero_y is not none %}<line x1="{{ savings_plot_left }}" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>{% endif %}
             {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
             {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
             {% for point in savings_points %}

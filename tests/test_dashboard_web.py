@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from dashboard.store import (
     list_pending_ambiguous,
     list_removed_duplicates,
     list_transactions,
+    parse_amount,
 )
 from dashboard.web import create_app
 
@@ -248,6 +250,44 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="balance-point-target"', response.data)
         self.assertIn(b'<text x="0"', response.data)
         self.assertIn(b"Forecast", response.data)
+
+    def test_savings_chart_scale_tracks_balances_without_forcing_zero(self):
+        cases = (
+            (10000, 1000, 11000, 22000, [10000, 20000, 30000]),
+            (-30000, 1000, -29000, -18000, [-30000, -20000, -10000]),
+            (-6500, 1000, -5500, 5500, [-10000, 0, 10000]),
+            (10000, 0, 10000, 10000, [9900, 10000, 10100]),
+            (-10000, 0, -10000, -10000, [-10100, -10000, -9900]),
+            (1, 0, 1, 1, [0, 1, 2]),
+            (0, 0, 0, 0, [-1, 0, 1]),
+            (10000000, 400000, 10400000, 14800000, [10000000, 12500000, 15000000]),
+        )
+        for opening, income, smallest, largest, expected_ticks in cases:
+            with self.subTest(opening=opening, income=income):
+                save_budget_defaults(self.database_path, income, 0, 0, 0)
+                save_year_settings(self.database_path, 2020, opening, 0)
+                chart = (
+                    self.client.get("/?year=2020")
+                    .get_data(as_text=True)
+                    .split('<svg class="balance-chart"', 1)[1]
+                    .split("</svg>", 1)[0]
+                )
+                labels = re.findall(r'class="balance-axis-label">([^<]+)</text>', chart)
+                ticks = [parse_amount(label.replace("zł", "")) for label in labels]
+                self.assertEqual(ticks, list(reversed(expected_ticks)))
+                self.assertLessEqual(min(ticks), smallest)
+                self.assertGreaterEqual(max(ticks), largest)
+                if min(ticks) > 0:
+                    self.assertGreater(min(ticks), 0)
+                    self.assertNotIn('class="zero-axis"', chart)
+                elif max(ticks) < 0:
+                    self.assertLess(max(ticks), 0)
+                    self.assertNotIn('class="zero-axis"', chart)
+                else:
+                    self.assertIn('class="zero-axis"', chart)
+                points = re.findall(r'cy="([^"]+)" r="3.5" class="balance-point', chart)
+                self.assertEqual(len(points), 12)
+                self.assertTrue(all(18 < float(y) < 188 for y in points))
 
     def test_monthly_spending_chart_includes_priority_breakdown(self):
         import_normalized_csv(
