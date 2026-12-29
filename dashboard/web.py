@@ -31,6 +31,7 @@ from dashboard.store import (
     count_imported_transactions,
     list_duplicate_groups,
     list_pending_ambiguous,
+    list_removed_duplicates,
     list_transaction_years,
     list_review_categories,
     list_review_priorities,
@@ -40,6 +41,7 @@ from dashboard.store import (
     resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
     resolve_duplicate_group,
+    resolve_removed_duplicates,
 )
 
 MONTH_NAMES = (
@@ -525,6 +527,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             transaction_end=transaction_end,
             transaction_default_date=transaction_default_date,
             duplicate_groups=list_duplicate_groups(database_path, year, month),
+            removed_duplicate_groups=list_removed_duplicates(database_path),
             imported_transaction_count=count_imported_transactions(database_path, year),
             year_income=sum(
                 details.summary.budget_minor + details.summary.mortgage_minor
@@ -588,7 +591,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         result = clear_imported_data(app.config["DATABASE_PATH"])
         flash(
             "Cleared {} transaction(s), including manual entries, and {} ambiguous review row(s). "
-            "Budget settings were kept.".format(
+            "Budget settings were kept. Recoverable duplicate removals were kept.".format(
                 result.transaction_count, result.ambiguous_count
             ),
             "success",
@@ -747,6 +750,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             try:
                 member_ids = [int(value) for value in request.form.getlist("member_id")]
                 keep_ids = [int(value) for value in request.form.getlist("keep_id")]
+                recovery_revision = int(request.form.get("recovery_revision", ""))
             except ValueError as error:
                 raise ValueError("Invalid duplicate transaction selection.") from error
             resolve_duplicate_group(
@@ -755,6 +759,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 member_ids,
                 keep_ids,
                 request.form.get("remove_confirmed") == "yes",
+                recovery_revision,
             )
         except ValueError as error:
             if is_async_review:
@@ -768,6 +773,35 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             return jsonify(status="reviewed")
         flash("Duplicate group reviewed.", "success")
         return redirect(_dashboard_url(request.form))
+
+    @app.post("/data/recovery/<removal_id>")
+    def review_removed_duplicates(removal_id: str):
+        action = request.form.get("action", "")
+        is_async_review = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        transaction_id = request.form.get("transaction_id")
+        try:
+            count = resolve_removed_duplicates(
+                app.config["DATABASE_PATH"],
+                removal_id,
+                transaction_id,
+                action,
+                request.form.get("delete_confirmed") == "yes",
+            )
+        except ValueError as error:
+            if is_async_review:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form) + "#data-recovery")
+
+        message = "{} transaction(s) {}.".format(
+            count, "restored" if action == "restore" else "permanently deleted"
+        )
+        if is_async_review:
+            return jsonify(message=message)
+        flash(message, "success")
+        return redirect(_dashboard_url(request.form) + "#data-recovery")
 
     @app.post("/budget/defaults")
     def update_defaults():

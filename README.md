@@ -108,9 +108,14 @@ hand, including negative amounts for refunds; matching manual entries are
 flagged as possible duplicates. Use Review duplicates above the transactions
 table to compare matching entries for the selected period and choose which to
 keep. Unselected entries are removed only after confirmation and remain in
-totals until then. Future months continue to use their spending
-forecast for budget and savings calculations. The transactions table supports
-25, 50, 100, or 250 rows per page, and page changes keep the table in view.
+totals until then. In settings, removed duplicates can be restored individually
+or by removal group, or permanently deleted after confirmation. Restored
+entries return to duplicate review. Recovery remains local and has no automatic
+expiry; removals made before this feature cannot be recovered. Clearing active
+transaction data leaves recoverable removals in place. Future months continue
+to use their spending forecast for budget and savings calculations. The
+transactions table supports 25, 50, 100, or 250 rows per page, and page
+changes keep the table in view.
 Clearing transaction data also removes
 manual entries. The dashboard's `run.bat`
 explicit-file mode processes only the files selected for that import and writes

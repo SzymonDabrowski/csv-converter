@@ -53,10 +53,10 @@
         <input type="file" name="files" accept=".csv,text/csv" multiple required>
         <button type="submit">Convert and import</button>
       </form>
-      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all transactions, including manual entries, and ambiguous review rows? Budget settings will be kept.');">
+      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
         <label class="clear-confirm">
           <input type="checkbox" name="confirm" value="yes" required>
-          I understand this removes all transactions, including manual entries, and ambiguous review rows.
+          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept in settings.
         </label>
         <button class="danger-button" type="submit">Clear imported data</button>
       </form>
@@ -494,7 +494,7 @@
                 <h2 id="duplicate-dialog-title">Review possible duplicates</h2>
                 <button class="secondary-button" id="close-duplicate-dialog" type="button">Close</button>
               </div>
-              <p class="subtle">Compare each group and select the transactions to keep. Unselected transactions will be removed after confirmation. They remain in totals until removed.</p>
+              <p class="subtle">Compare each group and select the transactions to keep. Unselected transactions will be removed after confirmation and can be restored in settings. They remain in totals until removed.</p>
               <p class="subtle">Use Previous or Next to leave a group for later.</p>
               <div class="duplicate-group-navigation" aria-label="Duplicate group navigation">
                 <button class="secondary-button" type="button" data-duplicate-navigation="-1" disabled>Previous</button>
@@ -508,6 +508,7 @@
                   <input type="hidden" name="page" value="{{ transaction_page }}">
                   <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
                   <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
+                  <input type="hidden" name="recovery_revision" value="{{ group.recovery_revision }}">
                   <fieldset>
                     <legend>Duplicate group {{ loop.index }}</legend>
                     <div class="duplicate-comparison">
@@ -651,6 +652,64 @@
           </form>
         {% else %}
           <p class="empty-state">Open a month to enter monthly overrides or adjust its forecast.</p>
+        {% endif %}
+      </section>
+      {% macro recovery_form(group, action, label, item=none) %}
+        <form class="recovery-action-form" method="post" action="{{ url_for('review_removed_duplicates', removal_id=group.id) }}">
+          <input type="hidden" name="year" value="{{ year }}">
+          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+          <input type="hidden" name="page" value="{{ transaction_page }}">
+          <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+          <input type="hidden" name="action" value="{{ action }}">
+          {% if item %}<input type="hidden" name="transaction_id" value="{{ item.id }}">{% endif %}
+          {% if action == 'delete' %}<noscript><label><input type="checkbox" name="delete_confirmed" value="yes" required> Confirm permanent deletion</label></noscript>{% endif %}
+          <button type="submit" class="{{ 'danger-button' if action == 'delete' else 'secondary-button' }}" {% if item %}aria-label="{{ label }} {{ item.description }} from {{ item.transaction_date }}"{% endif %}>{{ label }}</button>
+        </form>
+      {% endmacro %}
+      <section class="panel" id="data-recovery">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Settings</p>
+            <h2>Removed transactions</h2>
+          </div>
+        </div>
+        <p class="subtle">Duplicate removals stay on this device until permanently deleted. Restoring returns them to duplicate review. Removals made before recovery was added cannot be restored here.</p>
+        <p class="recovery-feedback" role="status" aria-live="polite" hidden></p>
+        {% if removed_duplicate_groups %}
+          <details id="recovery-list">
+            <summary>Review removed transactions ({{ removed_duplicate_groups|length }} removal group{% if removed_duplicate_groups|length != 1 %}s{% endif %})</summary>
+            {% for group in removed_duplicate_groups %}
+              <details class="recovery-group" id="removal-{{ group.id }}">
+                <summary>Removed {{ group.removed_at }} UTC - {{ group.transactions|length }} transaction{% if group.transactions|length != 1 %}s{% endif %}</summary>
+                <div class="recovery-actions">
+                  {{ recovery_form(group, 'restore', 'Restore group') }}
+                  {{ recovery_form(group, 'delete', 'Delete group permanently') }}
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th>Actions</th></tr></thead>
+                    <tbody>
+                      {% for item in group.transactions %}
+                        <tr>
+                          <td>{{ item.transaction_date[8:10] }}.{{ item.transaction_date[5:7] }}.{{ item.transaction_date[:4] }}</td>
+                          <td>{{ item.category }}</td>
+                          <td>{{ item.priority }}</td>
+                          <td class="numeric">{{ format_minor(item.amount_minor) }}</td>
+                          <td>{{ item.description }}<span class="source-note">{{ item.source_file }}</span></td>
+                          <td><div class="recovery-actions">
+                            {{ recovery_form(group, 'restore', 'Restore', item) }}
+                            {{ recovery_form(group, 'delete', 'Delete permanently', item) }}
+                          </div></td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            {% endfor %}
+          </details>
+        {% else %}
+          <p class="empty-state">No removed transactions to recover.</p>
         {% endif %}
       </section>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>

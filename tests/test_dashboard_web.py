@@ -16,6 +16,7 @@ from dashboard.store import (
     import_normalized_csv,
     list_duplicate_groups,
     list_pending_ambiguous,
+    list_removed_duplicates,
     list_transactions,
 )
 from dashboard.web import create_app
@@ -463,10 +464,10 @@ class DashboardWebTests(unittest.TestCase):
         import_normalized_csv(self.database_path, row * 2, "first.csv")
         members = [str(item.id) for item in list_transactions(self.database_path, 2026)]
         headers = {"X-Requested-With": "XMLHttpRequest"}
+        group = list_duplicate_groups(self.database_path, 2026)[0]
         data = {
-            "fingerprint": list_duplicate_groups(self.database_path, 2026)[
-                0
-            ].fingerprint,
+            "fingerprint": group.fingerprint,
+            "recovery_revision": group.recovery_revision,
             "member_id": members,
             "keep_id": [members[0]],
         }
@@ -492,6 +493,98 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(accepted.get_json(), {"status": "reviewed"})
         self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+    def test_old_duplicate_review_is_rejected_after_restoring_reused_ids(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        members = [str(item.id) for item in group.transactions]
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        data = {
+            "fingerprint": group.fingerprint,
+            "recovery_revision": group.recovery_revision,
+            "member_id": members,
+            "remove_confirmed": "yes",
+        }
+        removed = self.client.post(
+            "/transactions/duplicates/review", data=data, headers=headers
+        )
+        self.assertEqual(removed.status_code, 200)
+        removal = list_removed_duplicates(self.database_path)[0]
+        restored = self.client.post(
+            "/data/recovery/{}".format(removal.id),
+            data={"action": "restore"},
+            headers=headers,
+        )
+        self.assertEqual(restored.status_code, 200)
+        self.assertEqual(
+            [str(item.id) for item in list_transactions(self.database_path, 2026)],
+            members,
+        )
+
+        stale = self.client.post(
+            "/transactions/duplicates/review", data=data, headers=headers
+        )
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_removed_duplicate_recovery_is_available_in_settings_and_updates_totals(
+        self,
+    ):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 3, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        members = [str(item.id) for item in group.transactions]
+        self.client.post(
+            "/transactions/duplicates/review",
+            data={
+                "year": "2026",
+                "month": "11",
+                "fingerprint": group.fingerprint,
+                "recovery_revision": group.recovery_revision,
+                "member_id": members,
+                "keep_id": [members[0]],
+                "remove_confirmed": "yes",
+            },
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        dashboard = self.client.get("/?year=2026&month=11")
+        self.assertIn(b'id="data-recovery"', dashboard.data)
+        self.assertIn(b"Restore group", dashboard.data)
+        self.assertIn(b"Delete group permanently", dashboard.data)
+        self.assertIn(b"bank.csv", dashboard.data)
+        self.assertIn(b"14,70", dashboard.data)
+        self.assertNotIn(b"Review duplicates</button>", dashboard.data)
+
+        restored = self.client.post(
+            "/data/recovery/{}".format(removed.id),
+            data={"action": "restore", "transaction_id": removed.transactions[0].id},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(restored.status_code, 200)
+        self.assertEqual(restored.get_json(), {"message": "1 transaction(s) restored."})
+        refreshed = self.client.get("/?year=2026&month=11")
+        self.assertIn(b"29,40", refreshed.data)
+        self.assertIn(b"Review duplicates</button>", refreshed.data)
+        self.assertEqual(
+            len(list_removed_duplicates(self.database_path)[0].transactions), 1
+        )
+
+        rejected = self.client.post(
+            "/data/recovery/{}".format(removed.id),
+            data={"action": "delete"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(len(list_removed_duplicates(self.database_path)), 1)
+        deleted = self.client.post(
+            "/data/recovery/{}".format(removed.id),
+            data={"action": "delete", "delete_confirmed": "yes"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        self.assertEqual(len(list_transactions(self.database_path, 2026, 11)), 2)
 
     def test_ambiguous_rows_wait_for_a_dashboard_decision(self):
         import_converter_outputs(

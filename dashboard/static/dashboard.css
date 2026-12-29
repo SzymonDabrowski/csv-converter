@@ -1289,6 +1289,35 @@ th {
   margin-top: 1rem;
 }
 
+.recovery-group {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid #dfe7e1;
+}
+
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+}
+
+.recovery-actions button {
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  font-size: var(--font-size-small);
+}
+
+.recovery-feedback {
+  color: #1e6b49;
+  font-size: var(--font-size-body);
+}
+
+.recovery-feedback.error {
+  color: #a93630;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

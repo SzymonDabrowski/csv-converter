@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -13,15 +14,18 @@ from dashboard.store import (
     DuplicateReviewConflict,
     add_manual_transaction,
     clear_imported_data,
+    connect,
     import_converter_outputs,
     import_normalized_csv,
     list_duplicate_groups,
     list_pending_ambiguous,
+    list_removed_duplicates,
     list_transactions,
     resolve_ambiguous,
     resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
     resolve_duplicate_group,
+    resolve_removed_duplicates,
 )
 
 
@@ -168,6 +172,7 @@ class DashboardStoreTests(unittest.TestCase):
                     member_ids,
                     member_ids[:kept_count],
                     remove_confirmed=True,
+                    recovery_revision=group.recovery_revision,
                 )
                 remaining = [
                     item
@@ -184,24 +189,220 @@ class DashboardStoreTests(unittest.TestCase):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
         import_normalized_csv(self.database_path, row * 2, "first.csv")
         members = [item.id for item in list_transactions(self.database_path, 2026)]
-        fingerprint = list_duplicate_groups(self.database_path, 2026)[0].fingerprint
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        fingerprint = group.fingerprint
+        revision = group.recovery_revision
 
         with self.assertRaisesRegex(ValueError, "Confirm removal"):
-            resolve_duplicate_group(self.database_path, fingerprint, members, [], False)
-        with self.assertRaisesRegex(ValueError, "Invalid duplicate"):
             resolve_duplicate_group(
-                self.database_path, fingerprint, members, [9999], True
+                self.database_path, fingerprint, members, [], False, revision
             )
         with self.assertRaisesRegex(ValueError, "Invalid duplicate"):
             resolve_duplicate_group(
-                self.database_path, fingerprint, [9223372036854775808], [], True
+                self.database_path, fingerprint, members, [9999], True, revision
+            )
+        with self.assertRaisesRegex(ValueError, "Invalid duplicate"):
+            resolve_duplicate_group(
+                self.database_path,
+                fingerprint,
+                [9223372036854775808],
+                [],
+                True,
+                revision,
             )
         with self.assertRaises(DuplicateReviewConflict):
-            resolve_duplicate_group(self.database_path, "wrong", members, [], True)
+            resolve_duplicate_group(
+                self.database_path, "wrong", members, [], True, revision
+            )
         import_normalized_csv(self.database_path, row, "second.csv")
         with self.assertRaises(DuplicateReviewConflict):
-            resolve_duplicate_group(self.database_path, fingerprint, members, [], True)
+            resolve_duplicate_group(
+                self.database_path, fingerprint, members, [], True, revision
+            )
         self.assertEqual(len(list_transactions(self.database_path, 2026)), 3)
+
+    def test_removed_duplicates_restore_individually_and_by_group(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 3, "bank.csv")
+        original_group = list_duplicate_groups(self.database_path, 2026)[0]
+        members = [item.id for item in original_group.transactions]
+        resolve_duplicate_group(
+            self.database_path,
+            original_group.fingerprint,
+            members,
+            members[:1],
+            True,
+            original_group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)
+        self.assertEqual(len(removed), 1)
+        self.assertEqual(len(removed[0].transactions), 2)
+        first = removed[0].transactions[0]
+        self.assertEqual(first.source_file, "bank.csv")
+
+        add_manual_transaction(
+            self.database_path, "2026-11-21", "Jedzenie", "Essential", 100, "Other"
+        )
+        self.assertEqual(
+            resolve_removed_duplicates(
+                self.database_path, removed[0].id, first.id, "restore", False
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(list_removed_duplicates(self.database_path)[0].transactions), 1
+        )
+        self.assertEqual(
+            resolve_removed_duplicates(
+                self.database_path, removed[0].id, None, "restore", False
+            ),
+            1,
+        )
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        restored = list_transactions(self.database_path, 2026, 11)
+        matches = [item for item in restored if item.description == "Shop"]
+        self.assertEqual(len(matches), 3)
+        self.assertTrue(all(item.duplicate_candidate for item in matches))
+        self.assertEqual(len({item.id for item in restored}), 4)
+        self.assertEqual(len(list_duplicate_groups(self.database_path, 2026)), 1)
+        connection = connect(self.database_path)
+        try:
+            sources = connection.execute(
+                "SELECT source_file, imported_at FROM transactions WHERE description = ?",
+                ("Shop",),
+            ).fetchall()
+        finally:
+            connection.close()
+        self.assertTrue(
+            all(
+                item["source_file"] == "bank.csv"
+                and item["imported_at"] == first.imported_at
+                for item in sources
+            )
+        )
+
+    def test_removed_duplicates_require_confirmation_for_permanent_deletion(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 3, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        members = [item.id for item in group.transactions]
+        resolve_duplicate_group(
+            self.database_path,
+            group.fingerprint,
+            members,
+            [],
+            True,
+            group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        with self.assertRaisesRegex(ValueError, "Confirm permanent deletion"):
+            resolve_removed_duplicates(
+                self.database_path, removed.id, None, "delete", False
+            )
+        self.assertEqual(
+            len(list_removed_duplicates(self.database_path)[0].transactions), 3
+        )
+        item = removed.transactions[0]
+        self.assertEqual(
+            resolve_removed_duplicates(
+                self.database_path, removed.id, item.id, "delete", True
+            ),
+            1,
+        )
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_removed_duplicates(
+                self.database_path, removed.id, item.id, "restore", False
+            )
+        self.assertEqual(
+            resolve_removed_duplicates(
+                self.database_path, removed.id, None, "delete", True
+            ),
+            2,
+        )
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_legacy_removal_is_recoverable_after_clear_and_restore_reopens_review(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        resolve_duplicate_candidate(self.database_path, transaction.id, "remove")
+        removed = list_removed_duplicates(self.database_path)[0]
+        clear_imported_data(self.database_path)
+        self.assertEqual(len(list_removed_duplicates(self.database_path)), 1)
+
+        resolve_removed_duplicates(
+            self.database_path, removed.id, None, "restore", False
+        )
+        restored = list_transactions(self.database_path, 2026)
+        self.assertEqual(len(restored), 1)
+        self.assertTrue(restored[0].duplicate_candidate)
+        self.assertEqual(len(list_duplicate_groups(self.database_path, 2026)), 1)
+
+    def test_failed_duplicate_archive_and_restore_are_atomic(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        members = [item.id for item in group.transactions]
+        connection = connect(self.database_path)
+        try:
+            connection.executescript(
+                """
+                CREATE TRIGGER reject_second_archive
+                BEFORE INSERT ON removed_duplicate_transactions
+                WHEN EXISTS (SELECT 1 FROM removed_duplicate_transactions)
+                BEGIN SELECT RAISE(ABORT, 'archive failure'); END;
+                """
+            )
+        finally:
+            connection.close()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "archive failure"):
+            resolve_duplicate_group(
+                self.database_path,
+                group.fingerprint,
+                members,
+                [],
+                True,
+                group.recovery_revision,
+            )
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+
+        connection = connect(self.database_path)
+        try:
+            connection.execute("DROP TRIGGER reject_second_archive")
+            connection.commit()
+        finally:
+            connection.close()
+        resolve_duplicate_group(
+            self.database_path,
+            group.fingerprint,
+            members,
+            [],
+            True,
+            group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        connection = connect(self.database_path)
+        try:
+            connection.executescript(
+                """
+                CREATE TRIGGER reject_second_restore
+                BEFORE INSERT ON transactions
+                WHEN EXISTS (SELECT 1 FROM transactions)
+                BEGIN SELECT RAISE(ABORT, 'restore failure'); END;
+                """
+            )
+        finally:
+            connection.close()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "restore failure"):
+            resolve_removed_duplicates(
+                self.database_path, removed.id, None, "restore", False
+            )
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        self.assertEqual(
+            len(list_removed_duplicates(self.database_path)[0].transactions), 2
+        )
 
     def test_rejects_invalid_input_without_partially_importing_rows(self):
         with self.assertRaisesRegex(ValueError, "Invalid date"):

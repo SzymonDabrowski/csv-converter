@@ -534,6 +534,24 @@ function updateClassifiedDashboard(refreshedDocument) {
   ]);
 }
 
+function updateRecoverySection(refreshedDocument) {
+  const openIds = Array.from(
+    document.querySelectorAll("#data-recovery details[open]"),
+    (details) => details.id,
+  );
+  // DOMParser activates noscript form controls in the refreshed fragment.
+  refreshedDocument.querySelectorAll("#data-recovery noscript").forEach((item) => {
+    item.remove();
+  });
+  updateDashboardSections(refreshedDocument, ["#data-recovery"]);
+  openIds.forEach((id) => {
+    const details = document.getElementById(id);
+    if (details) {
+      details.open = true;
+    }
+  });
+}
+
 function showDuplicateGroup(dialog, index) {
   const groups = Array.from(dialog.querySelectorAll(".duplicate-group-form"));
   const selected = Math.max(0, Math.min(index, groups.length - 1));
@@ -572,7 +590,7 @@ document.addEventListener("submit", async (event) => {
   const data = new FormData(form);
   const removedCount = data.getAll("member_id").length - data.getAll("keep_id").length;
   if (removedCount) {
-    if (!window.confirm(`Permanently remove ${removedCount} transaction(s)?`)) {
+    if (!window.confirm(`Remove ${removedCount} transaction(s)? You can restore them in settings.`)) {
       return;
     }
     data.set("remove_confirmed", "yes");
@@ -625,6 +643,7 @@ document.addEventListener("submit", async (event) => {
       "#duplicate-review-area",
       "#transaction-pages",
     ]);
+    updateRecoverySection(refreshedDocument);
     document.querySelector("#duplicate-review-status").textContent =
       "Duplicate group reviewed.";
     const refreshedDialog = document.querySelector("#duplicate-dialog");
@@ -644,6 +663,87 @@ document.addEventListener("submit", async (event) => {
     feedback.hidden = false;
     if (!saved) {
       controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".recovery-action-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const data = new FormData(form);
+  const action = data.get("action");
+  if (action === "delete") {
+    if (!window.confirm("Permanently delete the selected removed transaction(s)? This cannot be undone.")) {
+      return;
+    }
+    data.set("delete_confirmed", "yes");
+  }
+  const section = form.closest("#data-recovery");
+  const feedback = section.querySelector(".recovery-feedback");
+  const buttons = Array.from(section.querySelectorAll(".recovery-action-form button"));
+  const scrollPosition = window.scrollY;
+  buttons.forEach((button) => { button.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.getAttribute("action"), {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    saved = response.ok;
+    if (!(response.headers.get("content-type") || "").includes("application/json")) {
+      throw new Error(`Could not update removed transactions (HTTP ${response.status}).`);
+    }
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(
+        result.error || `Could not update removed transactions (HTTP ${response.status}).`,
+      );
+    }
+    if (typeof result.message !== "string") {
+      throw new Error("Invalid recovery response.");
+    }
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (
+      !refreshedDocument.querySelector("#data-recovery") ||
+      !refreshedDocument.querySelector("#transaction-pages")
+    ) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    updateDashboardSections(refreshedDocument, [
+      "#financial-summary",
+      "#monthly-spending",
+      "#spending-breakdown",
+      "#cumulative-savings",
+      "#transactions .section-heading",
+      "#duplicate-review-area",
+      "#transaction-pages",
+    ]);
+    updateRecoverySection(refreshedDocument);
+    const updatedFeedback = document.querySelector("#data-recovery .recovery-feedback");
+    updatedFeedback.textContent = result.message;
+    updatedFeedback.hidden = false;
+    requestAnimationFrame(() => window.scrollTo(0, scrollPosition));
+  } catch (error) {
+    const currentFeedback =
+      document.querySelector("#data-recovery .recovery-feedback") || feedback;
+    currentFeedback.textContent = saved
+      ? "Decision saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    currentFeedback.classList.add("error");
+    currentFeedback.hidden = false;
+    if (!saved) {
+      buttons.forEach((button) => { button.disabled = false; });
     }
   }
 });

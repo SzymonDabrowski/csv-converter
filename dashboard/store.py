@@ -31,6 +31,28 @@ CREATE INDEX IF NOT EXISTS transactions_date_idx
 CREATE INDEX IF NOT EXISTS transactions_fingerprint_idx
     ON transactions(fingerprint);
 
+CREATE TABLE IF NOT EXISTS removed_duplicate_transactions (
+    id TEXT PRIMARY KEY,
+    removal_id TEXT NOT NULL,
+    transaction_date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    priority TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL,
+    description TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    removed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS removed_duplicate_transactions_removal_idx
+    ON removed_duplicate_transactions(removal_id);
+
+CREATE TABLE IF NOT EXISTS duplicate_recovery_revision (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    revision INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO duplicate_recovery_revision (id, revision) VALUES (1, 0);
+
 CREATE TABLE IF NOT EXISTS ambiguous_transactions (
     id TEXT PRIMARY KEY,
     transaction_date TEXT NOT NULL,
@@ -127,6 +149,24 @@ class DuplicateTransaction(NamedTuple):
 class DuplicateGroup(NamedTuple):
     fingerprint: str
     transactions: List[DuplicateTransaction]
+    recovery_revision: int
+
+
+class RemovedDuplicateTransaction(NamedTuple):
+    id: str
+    transaction_date: str
+    category: str
+    priority: str
+    amount_minor: int
+    description: str
+    source_file: str
+    imported_at: str
+
+
+class RemovedDuplicateGroup(NamedTuple):
+    id: str
+    removed_at: str
+    transactions: List[RemovedDuplicateTransaction]
 
 
 class DuplicateReviewConflict(ValueError):
@@ -607,6 +647,7 @@ def resolve_duplicate_candidate(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """
                 SELECT fingerprint FROM transactions
@@ -625,6 +666,7 @@ def resolve_duplicate_candidate(
                 return True
 
             fingerprint = row["fingerprint"]
+            _archive_duplicate_transactions(connection, [transaction_id])
             connection.execute(
                 "DELETE FROM transactions WHERE id = ?",
                 (transaction_id,),
@@ -646,6 +688,130 @@ def resolve_duplicate_candidate(
         connection.close()
 
 
+def _archive_duplicate_transactions(
+    connection: sqlite3.Connection, transaction_ids: Sequence[int]
+) -> None:
+    if not transaction_ids:
+        return
+    removal_id = uuid.uuid4().hex
+    connection.executemany(
+        """
+        INSERT INTO removed_duplicate_transactions (
+            id, removal_id, transaction_date, category, priority, amount_minor,
+            description, fingerprint, source_file, imported_at
+        )
+        SELECT ?, ?, transaction_date, category, priority, amount_minor,
+               description, fingerprint, source_file, imported_at
+        FROM transactions WHERE id = ?
+        """,
+        ((uuid.uuid4().hex, removal_id, item) for item in transaction_ids),
+    )
+
+
+def list_removed_duplicates(database_path: str) -> List[RemovedDuplicateGroup]:
+    """Return recoverable duplicate removals, grouped by the decision that removed them."""
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, removal_id, transaction_date, category, priority, amount_minor,
+                   description, source_file, imported_at, removed_at
+            FROM removed_duplicate_transactions
+            ORDER BY removed_at DESC, removal_id, id
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+    groups: Dict[str, RemovedDuplicateGroup] = {}
+    for row in rows:
+        removal_id = row["removal_id"]
+        if removal_id not in groups:
+            groups[removal_id] = RemovedDuplicateGroup(
+                removal_id, row["removed_at"], []
+            )
+        groups[removal_id].transactions.append(
+            RemovedDuplicateTransaction(
+                row["id"],
+                row["transaction_date"],
+                row["category"],
+                row["priority"],
+                row["amount_minor"],
+                row["description"],
+                row["source_file"],
+                row["imported_at"],
+            )
+        )
+    return list(groups.values())
+
+
+def resolve_removed_duplicates(
+    database_path: str,
+    removal_id: str,
+    transaction_id: Optional[str],
+    action: str,
+    delete_confirmed: bool,
+) -> int:
+    """Restore or permanently delete one item or the remaining items in a removal."""
+    if action not in ("restore", "delete"):
+        raise ValueError("Choose whether to restore or permanently delete.")
+    if not removal_id or transaction_id == "":
+        raise ValueError("Choose a valid removed transaction or group.")
+    if action == "delete" and not delete_confirmed:
+        raise ValueError("Confirm permanent deletion before deleting.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            query = "SELECT * FROM removed_duplicate_transactions WHERE removal_id = ?"
+            parameters = [removal_id]
+            if transaction_id is not None:
+                query += " AND id = ?"
+                parameters.append(transaction_id)
+            rows = connection.execute(query, parameters).fetchall()
+            if not rows:
+                raise DuplicateReviewConflict(
+                    "These removed transactions are no longer available. Reload the page."
+                )
+            if action == "restore":
+                for row in rows:
+                    connection.execute(
+                        """
+                        INSERT INTO transactions (
+                            transaction_date, category, priority, amount_minor,
+                            description, fingerprint, duplicate_candidate,
+                            source_file, imported_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        """,
+                        (
+                            row["transaction_date"],
+                            row["category"],
+                            row["priority"],
+                            row["amount_minor"],
+                            row["description"],
+                            row["fingerprint"],
+                            row["source_file"],
+                            row["imported_at"],
+                        ),
+                    )
+                    connection.execute(
+                        "UPDATE transactions SET duplicate_candidate = 1 "
+                        "WHERE fingerprint = ?",
+                        (row["fingerprint"],),
+                    )
+                connection.execute(
+                    "UPDATE duplicate_recovery_revision SET revision = revision + 1 "
+                    "WHERE id = 1"
+                )
+            connection.executemany(
+                "DELETE FROM removed_duplicate_transactions WHERE id = ?",
+                ((row["id"],) for row in rows),
+            )
+            return len(rows)
+    finally:
+        connection.close()
+
+
 def list_duplicate_groups(
     database_path: str, year: int, month: Optional[int] = None
 ) -> List[DuplicateGroup]:
@@ -656,7 +822,9 @@ def list_duplicate_groups(
         rows = connection.execute(
             """
             SELECT id, transaction_date, category, priority, amount_minor,
-                   description, source_file, imported_at, fingerprint
+                   description, source_file, imported_at, fingerprint,
+                   (SELECT revision FROM duplicate_recovery_revision WHERE id = 1)
+                       AS recovery_revision
             FROM transactions
             WHERE transaction_date >= ? AND transaction_date < ?
               AND fingerprint IN (
@@ -684,7 +852,7 @@ def list_duplicate_groups(
             )
         )
     return [
-        DuplicateGroup(fingerprint, transactions)
+        DuplicateGroup(fingerprint, transactions, rows[0]["recovery_revision"])
         for fingerprint, transactions in groups.items()
     ]
 
@@ -695,6 +863,7 @@ def resolve_duplicate_group(
     member_ids: Sequence[int],
     keep_ids: Sequence[int],
     remove_confirmed: bool,
+    recovery_revision: int,
 ) -> None:
     """Apply one complete comparison atomically, rejecting outdated snapshots."""
     members = set(member_ids)
@@ -715,6 +884,13 @@ def resolve_duplicate_group(
     try:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
+            current_revision = connection.execute(
+                "SELECT revision FROM duplicate_recovery_revision WHERE id = 1"
+            ).fetchone()["revision"]
+            if recovery_revision != current_revision:
+                raise DuplicateReviewConflict(
+                    "This duplicate group has changed. Reload the page before reviewing it."
+                )
             first = connection.execute(
                 "SELECT fingerprint FROM transactions WHERE id = ?", (member_ids[0],)
             ).fetchone()
@@ -735,6 +911,7 @@ def resolve_duplicate_group(
             removed = members - kept
             if removed and not remove_confirmed:
                 raise ValueError("Confirm removal before deleting transactions.")
+            _archive_duplicate_transactions(connection, sorted(removed))
             connection.executemany(
                 "DELETE FROM transactions WHERE id = ?",
                 ((item,) for item in removed),
