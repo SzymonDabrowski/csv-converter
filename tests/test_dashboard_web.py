@@ -153,12 +153,24 @@ class DashboardWebTests(unittest.TestCase):
         )
 
     def test_year_view_has_spending_and_projected_savings_charts(self):
+        save_budget_defaults(
+            self.database_path,
+            salary_one_minor=100000,
+            salary_two_minor=200000,
+            mortgage_minor=10000,
+            forecast_minor=321400,
+        )
         response = self.client.get("/?year=2027")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Monthly spending", response.data)
         self.assertIn(b"Actual imported transactions", response.data)
         self.assertIn(b"Year overview", response.data)
+        self.assertIn(b"Year income", response.data)
+        self.assertIn(b"summary-year-income", response.data)
+        self.assertIn("36 000,00".encode("utf-8"), response.data)
+        self.assertNotIn(b"Dorotka monthly default", response.data)
+        self.assertNotIn(b"Mortgage monthly default", response.data)
         self.assertIn(b"Year spending", response.data)
         self.assertIn(b"Year-end cumulative savings", response.data)
         self.assertIn(b'class="summary-count"', response.data)

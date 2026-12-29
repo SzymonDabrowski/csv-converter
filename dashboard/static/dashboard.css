@@ -235,6 +235,10 @@ h3 {
   background: #fff;
 }
 
+.summary-groups.year-summary {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .summary-group {
   min-width: 0;
 }

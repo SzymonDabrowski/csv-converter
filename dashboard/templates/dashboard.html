@@ -199,31 +199,39 @@
         </section>
       {% endif %}
 
-      <section class="summary-groups panel" id="financial-summary" aria-label="Financial summary">
-        <section class="summary-group income-summary" aria-labelledby="income-summary-title">
-          <h2 id="income-summary-title">Income and monthly budget</h2>
-          <dl class="summary-list">
-            <div class="summary-row summary-income">
-              <dt>{{ salary_labels[0] }}{{ " monthly default" if not month else "" }}</dt>
-              <dd>{{ format_minor(summary_salary_one) }}</dd>
-            </div>
-            <div class="summary-row summary-income">
-              <dt>{{ salary_labels[1] }}{{ " monthly default" if not month else "" }}</dt>
-              <dd>{{ format_minor(summary_salary_two) }}</dd>
-            </div>
-            <div class="summary-row summary-mortgage">
-              <dt>{{ mortgage_label }}{{ " monthly default" if not month else "" }}</dt>
-              <dd>{{ format_minor(summary_mortgage) }}</dd>
-            </div>
-            <div class="summary-row summary-budget">
-              <dt>Budget <small>Income after mortgage</small></dt>
-              <dd>{{ format_minor(summary_budget) }}</dd>
-            </div>
-          </dl>
-        </section>
+      <section class="summary-groups panel{% if not month %} year-summary{% endif %}" id="financial-summary" aria-label="Financial summary">
+        {% if month %}
+          <section class="summary-group income-summary" aria-labelledby="income-summary-title">
+            <h2 id="income-summary-title">Income and monthly budget</h2>
+            <dl class="summary-list">
+              <div class="summary-row summary-income">
+                <dt>{{ salary_labels[0] }}</dt>
+                <dd>{{ format_minor(summary_salary_one) }}</dd>
+              </div>
+              <div class="summary-row summary-income">
+                <dt>{{ salary_labels[1] }}</dt>
+                <dd>{{ format_minor(summary_salary_two) }}</dd>
+              </div>
+              <div class="summary-row summary-mortgage">
+                <dt>{{ mortgage_label }}</dt>
+                <dd>{{ format_minor(summary_mortgage) }}</dd>
+              </div>
+              <div class="summary-row summary-budget">
+                <dt>Budget <small>Income after mortgage</small></dt>
+                <dd>{{ format_minor(summary_budget) }}</dd>
+              </div>
+            </dl>
+          </section>
+        {% endif %}
         <section class="summary-group period-summary" aria-labelledby="period-summary-title">
           <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
           <dl class="summary-list">
+            {% if not month %}
+              <div class="summary-row summary-year-income">
+                <dt>Year income</dt>
+                <dd>{{ format_minor(year_income) }}</dd>
+              </div>
+            {% endif %}
             <div class="summary-row">
               <dt>{{ "Spending" if month else "Year spending" }}{% if is_forecast %}<small>Includes forecasts</small>{% endif %}</dt>
               <dd>{{ format_minor(year_spending) }}</dd>

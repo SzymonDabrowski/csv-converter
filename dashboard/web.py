@@ -462,6 +462,10 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             salary_labels=SALARY_LABELS,
             mortgage_label=MORTGAGE_LABEL,
             year_details=year_details,
+            year_income=sum(
+                details.summary.budget_minor + details.summary.mortgage_minor
+                for details in year_details
+            ),
             year_spending=selected_spending,
             year_balance=selected_balance,
             chart_priority_legend=chart_priority_legend,
