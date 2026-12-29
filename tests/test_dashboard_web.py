@@ -104,7 +104,7 @@ class DashboardWebTests(unittest.TestCase):
         response = self.client.get("/?year=2026&month=3")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"No imported spending for this period yet.", response.data)
+        self.assertIn(b"No spending transactions for this period yet.", response.data)
         self.assertIn(b'class="priority-chart"', response.data)
         self.assertIn(b'class="matrix"', response.data)
         self.assertIn(b'<tr data-empty-category="true" hidden>', response.data)
@@ -164,7 +164,7 @@ class DashboardWebTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Monthly spending", response.data)
-        self.assertIn(b"Actual imported transactions", response.data)
+        self.assertIn(b"Actual transactions", response.data)
         self.assertIn(b"Year overview", response.data)
         self.assertIn(b"Year income", response.data)
         self.assertIn(b"summary-year-income", response.data)
