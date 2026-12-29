@@ -37,6 +37,21 @@ function initializeMonthlyChart(section) {
   const priorityButtons = priorityLegend.querySelectorAll(
     ".chart-priority-legend-button",
   );
+  const chartColumns = Array.from(monthlyChart.querySelectorAll(".chart-column"));
+  const columnSegments = new Map(
+    chartColumns.map((column) => {
+      const bar = column.querySelector(".chart-bar");
+      const segments = Array.from(
+        column.querySelectorAll(".chart-priority-highlight"),
+      );
+      segments.forEach((segment) => {
+        if (Number(segment.dataset.value) < 0) {
+          bar.appendChild(segment);
+        }
+      });
+      return [column, segments];
+    }),
+  );
   let highlightedPriority = "";
   const initialUrl = new URL(window.location.href);
   const initialPriority = Array.from(priorityButtons).find(
@@ -80,13 +95,13 @@ function initializeMonthlyChart(section) {
         String(button.dataset.priority === selectedPriority),
       );
     });
-    monthlyChart.querySelectorAll(".chart-column").forEach((column) => {
-      const segments = Array.from(
-        column.querySelectorAll(".chart-priority-highlight"),
-      );
+    chartColumns.forEach((column) => {
+      const segments = columnSegments.get(column);
       const bar = column.querySelector(".chart-bar");
+      const stack = column.querySelector(".chart-priority-stack");
+      stack.style.height = "";
       segments.forEach((segment) => {
-        segment.classList.remove("is-active", "is-negative", "is-stack-top");
+        segment.classList.remove("is-active", "is-negative");
         segment.style.height = "";
         segment.style.backgroundColor = "";
         segment.style.bottom = "";
@@ -103,6 +118,7 @@ function initializeMonthlyChart(section) {
       }
 
       if (showAllPriorities) {
+        stack.style.height = `${column.dataset.positiveHeight}px`;
         bar.style.height = `${
           column.classList.contains("forecast-column")
             ? column.dataset.totalHeight
@@ -113,14 +129,15 @@ function initializeMonthlyChart(section) {
         const positiveSegments = segments.filter(
           (segment) => Number(segment.dataset.value) > 0,
         );
+        const positiveTotal = positiveSegments.reduce(
+          (sum, segment) => sum + Number(segment.dataset.value), 0,
+        );
         segments.forEach((segment) => {
           const value = Number(segment.dataset.value);
           if (value > 0) {
-            const height = Number(segment.dataset.stackHeight);
+            const height =
+              Number(column.dataset.positiveHeight) * value / positiveTotal;
             segment.classList.add("is-active");
-            if (segment === positiveSegments[positiveSegments.length - 1]) {
-              segment.classList.add("is-stack-top");
-            }
             segment.style.height = `${height}px`;
             segment.style.bottom = `${positiveOffset}px`;
             segment.style.backgroundColor = segment.dataset.color;

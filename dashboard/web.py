@@ -543,10 +543,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             [0]
             + [details.summary.spending_minor for details in year_details]
             + [
-                amount
+                sum(max(0, amount) for amount in details.spending_by_priority.values())
                 for details in year_details
-                for amount in details.spending_by_priority.values()
-                if amount > 0
             ]
         )
         chart_priority_colors = ("#2f9466", "#4385bc", "#d4a72c", "#b7463c")
@@ -557,14 +555,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             }
             for index, priority in enumerate(spending_matrix.priorities)
         ]
-        chart_positive_maximum = max(
-            [
-                sum(max(0, amount) for amount in details.spending_by_priority.values())
-                for details in year_details
-            ]
-            + [0]
-        )
-        chart_stacked_height = 138
         chart = [
             {
                 "month": MONTH_NAMES[details.summary.month - 1][:3],
@@ -581,10 +571,10 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                             max(0, amount)
                             for amount in details.spending_by_priority.values()
                         )
-                        * chart_stacked_height
-                        // chart_positive_maximum,
+                        * 150
+                        // chart_maximum,
                     )
-                    if chart_positive_maximum > 0
+                    if chart_maximum > 0
                     else 2
                 ),
                 "forecast": details.summary.is_forecast,
@@ -592,17 +582,6 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                     {
                         "name": priority,
                         "amount": details.spending_by_priority.get(priority, 0),
-                        "stack_height": (
-                            max(
-                                1,
-                                details.spending_by_priority.get(priority, 0)
-                                * chart_stacked_height
-                                // chart_positive_maximum,
-                            )
-                            if chart_positive_maximum > 0
-                            and details.spending_by_priority.get(priority, 0) > 0
-                            else 0
-                        ),
                         "height": (
                             max(
                                 2,

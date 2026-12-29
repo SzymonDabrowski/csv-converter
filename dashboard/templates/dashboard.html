@@ -300,16 +300,17 @@
                data-chart-tooltip="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}">
               <span class="chart-value">{{ format_minor(point.value) }}</span>
               <span class="chart-bar" style="height: {{ point.height }}px">
-                {% for priority in point.priorities %}
-                  <span class="chart-priority-highlight"
-                        data-priority="{{ priority.name }}"
-                        data-amount="{{ format_minor(priority.amount) }}"
-                        data-value="{{ priority.amount }}"
-                        data-stack-height="{{ priority.stack_height }}"
-                        data-height="{{ priority.height }}"
-                        data-color="{{ priority.color }}"
-                        aria-hidden="true"></span>
-                {% endfor %}
+                <span class="chart-priority-stack">
+                  {% for priority in point.priorities %}
+                    <span class="chart-priority-highlight"
+                          data-priority="{{ priority.name }}"
+                          data-amount="{{ format_minor(priority.amount) }}"
+                          data-value="{{ priority.amount }}"
+                          data-height="{{ priority.height }}"
+                          data-color="{{ priority.color }}"
+                          aria-hidden="true"></span>
+                  {% endfor %}
+                </span>
               </span>
               <span class="chart-label">{{ point.month }}</span>
             </a>

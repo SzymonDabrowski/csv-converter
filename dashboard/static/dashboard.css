@@ -458,7 +458,7 @@ h3 {
 
 .chart-column {
   display: grid;
-  grid-template-rows: 1.4rem 150px 1.4rem;
+  grid-template-rows: 1.4rem 150px calc(1.4rem + 20px);
   align-items: end;
   justify-items: center;
   gap: 0.3rem;
@@ -496,6 +496,19 @@ h3 {
   background: #e8f2fa;
 }
 
+.chart-priority-stack {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.year-chart.is-priority-stacked .chart-priority-stack {
+  overflow: hidden;
+  border-radius: 0.3rem 0.3rem 0 0;
+}
+
 .chart-priority-highlight {
   display: none;
   position: absolute;
@@ -517,11 +530,8 @@ h3 {
 }
 
 .year-chart.is-priority-stacked .chart-priority-highlight {
+  min-height: 0;
   border-radius: 0;
-}
-
-.year-chart.is-priority-stacked .chart-priority-highlight.is-stack-top {
-  border-radius: 0.3rem 0.3rem 0 0;
 }
 
 .chart-column:hover .chart-bar {
@@ -537,16 +547,13 @@ h3 {
   background: transparent;
 }
 
-.year-chart.is-priority-stacked .chart-column {
-  row-gap: 1.5rem;
-}
-
 .year-chart.is-priority-stacked .forecast-column .chart-bar {
   background: #e8f2fa;
 }
 
 .chart-label {
   align-self: start;
+  margin-top: 20px;
 }
 
 .spending-layout {

@@ -241,7 +241,7 @@ class DashboardWebTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(b'data-amount="10,00 z\xc5\x82"', response.data)
-        self.assertIn(b'data-stack-height="', response.data)
+        self.assertIn(b'data-positive-height="', response.data)
         self.assertIn(b'data-priority="Have to have"', response.data)
         self.assertIn(b'data-amount="-2,00 z\xc5\x82"', response.data)
         self.assertIn(b'id="chart-tooltip" aria-hidden="true" hidden', response.data)
@@ -251,6 +251,47 @@ class DashboardWebTests(unittest.TestCase):
             b'class="chart-legend year-chart-legend" aria-label="Spending priorities" hidden',
             response.data,
         )
+
+    def test_monthly_spending_views_share_scale_with_refunds(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.01.2020\tJedzenie\tEssential\t60,00\tFood\n"
+            "01.01.2020\tTransport\tHave to have\t60,00\tTravel\n"
+            "01.01.2020\tAGD\tNice to have\t-80,00\tRefund\n"
+            "01.02.2020\tJedzenie\tEssential\t100,00\tFood\n",
+            "chart.csv",
+        )
+        response = self.client.get("/?year=2020")
+        january = response.data.split(b'data-month="January"', 1)[1].split(
+            b"aria-label=", 1
+        )[0]
+        february = response.data.split(b'data-month="February"', 1)[1].split(
+            b"aria-label=", 1
+        )[0]
+        self.assertIn(b'data-total-height="50"', january)
+        self.assertIn(b'data-positive-height="150"', january)
+        self.assertIn(b'data-total-height="125"', february)
+        self.assertIn(b'data-positive-height="125"', february)
+
+    def test_monthly_spending_scale_includes_forecasts(self):
+        save_budget_defaults(
+            self.database_path,
+            salary_one_minor=0,
+            salary_two_minor=0,
+            mortgage_minor=0,
+            forecast_minor=20000,
+        )
+        import_normalized_csv(
+            self.database_path,
+            "01.01.2098\tJedzenie\tEssential\t100,00\tFood\n",
+            "future.csv",
+        )
+        response = self.client.get("/?year=2098")
+        january = response.data.split(b'data-month="January"', 1)[1].split(
+            b"aria-label=", 1
+        )[0]
+        self.assertIn(b'data-total-height="150"', january)
+        self.assertIn(b'data-positive-height="75"', january)
 
     def test_import_route_keeps_duplicate_rows_visible_in_dashboard(self):
         with patch(
