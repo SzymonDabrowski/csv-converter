@@ -8,6 +8,17 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
   </head>
   <body>
+    {% macro transaction_query_inputs(exclude_sort=false) %}
+      {% for name, value in transaction_query.items() %}
+        {% if not exclude_sort or name not in ('sort_by', 'sort_order') %}
+          {% if name in ('filter_category', 'filter_priority') %}
+            {% for item in value %}<input type="hidden" name="{{ name }}" value="{{ item }}">{% endfor %}
+          {% else %}
+            <input type="hidden" name="{{ name }}" value="{{ value }}">
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    {% endmacro %}
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
       <form class="period-picker" method="get" action="{{ url_for('index') }}">
@@ -464,6 +475,9 @@
           <form class="manual-transaction-form" method="post" action="{{ url_for('add_transaction') }}">
             <input type="hidden" name="year" value="{{ year }}">
             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <input type="hidden" name="page" value="{{ transaction_page }}">
+            <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+            {{ transaction_query_inputs() }}
             <label>Date <input name="transaction_date" type="date" value="{{ transaction_default_date }}" required></label>
             <label>Category
               <select name="category" required>
@@ -507,6 +521,7 @@
                   {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
                   <input type="hidden" name="page" value="{{ transaction_page }}">
                   <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                  {{ transaction_query_inputs() }}
                   <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
                   <input type="hidden" name="recovery_revision" value="{{ group.recovery_revision }}">
                   <fieldset>
@@ -539,18 +554,120 @@
         <p class="transaction-page-error" role="alert" hidden></p>
         <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
         <div id="transaction-pages">
+        <div class="transaction-filters">
+          <div class="transaction-filter-toolbar" hidden>
+            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">Filters{% if transaction_filters_active %} (active){% endif %}</button>
+            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">Sorting{% if transaction_sort_active %} (active){% endif %}</button>
+          </div>
+          <form class="transaction-filter-panel" id="transaction-filter-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction filters">
+          <input type="hidden" name="year" value="{{ year }}">
+          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+          <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+          <input type="hidden" name="page" value="1">
+          <input type="hidden" name="sort_by" value="{{ transaction_filters.sort_by }}">
+          <input type="hidden" name="sort_order" value="{{ transaction_filters.sort_order }}">
+          <p class="subtle transaction-filter-note">Filters affect this table only.</p>
+          <div class="transaction-choice-group">
+            <span>Category</span>
+            <details class="transaction-choice-dropdown" data-choice-name="categories" data-choice-singular="category">
+              <summary>Select categories</summary>
+              <div class="transaction-choice-options">
+              {% for category in selected_categories if category not in transaction_categories %}
+                <label><input type="checkbox" name="filter_category" value="{{ category }}" checked> {{ category }}</label>
+              {% endfor %}
+              {% for category in transaction_categories %}
+                <label><input type="checkbox" name="filter_category" value="{{ category }}" {% if category in selected_categories %}checked{% endif %}> {{ category }}</label>
+              {% endfor %}
+              </div>
+            </details>
+          </div>
+          <div class="transaction-choice-group">
+            <span>Priority</span>
+            <details class="transaction-choice-dropdown" data-choice-name="priorities" data-choice-singular="priority">
+              <summary>Select priorities</summary>
+              <div class="transaction-choice-options">
+              {% for priority in selected_priorities if priority not in transaction_priorities %}
+                <label><input type="checkbox" name="filter_priority" value="{{ priority }}" checked> {{ priority }}</label>
+              {% endfor %}
+              {% for priority in transaction_priorities %}
+                <label><input type="checkbox" name="filter_priority" value="{{ priority }}" {% if priority in selected_priorities %}checked{% endif %}> {{ priority }}</label>
+              {% endfor %}
+              </div>
+            </details>
+          </div>
+          <label>Description <input name="filter_description" type="search" value="{{ transaction_filters.filter_description }}"></label>
+          <div class="transaction-amount-group">
+            <label for="transaction-amount-min">Minimum amount</label>
+            <span class="transaction-amount-field">
+              <input id="transaction-amount-min" name="amount_min" type="text" inputmode="decimal" placeholder="0,00" pattern="-?[0-9]+([.,][0-9]{1,2})?" title="Enter an amount with at most two decimal places. Use a minus sign for refunds." aria-describedby="transaction-amount-min-unit transaction-amount-min-feedback" value="{{ transaction_filters.amount_min }}">
+              <span id="transaction-amount-min-unit">zł</span>
+            </span>
+            <span class="transaction-amount-feedback sr-only" id="transaction-amount-min-feedback" role="status"></span>
+          </div>
+          <div class="transaction-amount-group">
+            <label for="transaction-amount-max">Maximum amount</label>
+            <span class="transaction-amount-field">
+              <input id="transaction-amount-max" name="amount_max" type="text" inputmode="decimal" placeholder="0,00" pattern="-?[0-9]+([.,][0-9]{1,2})?" title="Enter an amount with at most two decimal places. Use a minus sign for refunds." aria-describedby="transaction-amount-max-unit transaction-amount-max-feedback" value="{{ transaction_filters.amount_max }}">
+              <span id="transaction-amount-max-unit">zł</span>
+            </span>
+            <span class="transaction-amount-feedback sr-only" id="transaction-amount-max-feedback" role="status"></span>
+          </div>
+          <div class="transaction-date-group">
+            <label for="transaction-date-from">From date</label>
+            <span class="transaction-date-field">
+              <input id="transaction-date-from" name="date_from" type="text" placeholder="dd.mm.yyyy" pattern="[0-9]{2}\.[0-9]{2}\.[0-9]{4}" title="Use dd.mm.yyyy" value="{{ transaction_filters.date_from }}">
+              <span class="transaction-date-calendar" hidden><button type="button" aria-label="Choose from date"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="1.5"></rect><path d="M6.5 2.5v4M13.5 2.5v4M3 8h14"></path></svg></button><input type="date" tabindex="-1" aria-label="From date calendar"></span>
+            </span>
+          </div>
+          <div class="transaction-date-group">
+            <label for="transaction-date-to">To date</label>
+            <span class="transaction-date-field">
+              <input id="transaction-date-to" name="date_to" type="text" placeholder="dd.mm.yyyy" pattern="[0-9]{2}\.[0-9]{2}\.[0-9]{4}" title="Use dd.mm.yyyy" value="{{ transaction_filters.date_to }}">
+              <span class="transaction-date-calendar" hidden><button type="button" aria-label="Choose to date"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="1.5"></rect><path d="M6.5 2.5v4M13.5 2.5v4M3 8h14"></path></svg></button><input type="date" tabindex="-1" aria-label="To date calendar"></span>
+            </span>
+          </div>
+          <p class="subtle transaction-filter-note">Leave categories or priorities unchecked to include all.</p>
+          <div class="transaction-filter-actions">
+            <button type="submit" data-filter-apply="filters">Apply filters</button>
+            <a class="secondary-button" href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) }}">Clear filters</a>
+          </div>
+          </form>
+          <form class="transaction-filter-panel" id="transaction-sort-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction sorting">
+          <input type="hidden" name="year" value="{{ year }}">
+          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+          <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+          <input type="hidden" name="page" value="1">
+          {{ transaction_query_inputs(exclude_sort=true) }}
+          <label>Sort by
+            <select name="sort_by">
+              <option value="date" {% if transaction_filters.sort_by == 'date' %}selected{% endif %}>Date</option>
+              <option value="amount" {% if transaction_filters.sort_by == 'amount' %}selected{% endif %}>Spent</option>
+            </select>
+          </label>
+          <label>Order
+            <select name="sort_order">
+              <option value="asc" {% if transaction_filters.sort_order == 'asc' %}selected{% endif %}>Ascending</option>
+              <option value="desc" {% if transaction_filters.sort_order == 'desc' %}selected{% endif %}>Descending</option>
+            </select>
+          </label>
+          <div class="transaction-filter-actions">
+            <button type="submit" data-filter-apply="sorting">Sort</button>
+          </div>
+          </form>
+        </div>
         <div class="transaction-pagination">
           <span class="subtle">
-            {% if transaction_count %}
-              Showing {{ transaction_start + 1 }}-{{ transaction_end }} of {{ transaction_count }}
+            {% if filtered_transaction_count %}
+              Showing {{ transaction_start + 1 }}-{{ transaction_end }} of {{ filtered_transaction_count }}
             {% else %}
-              No transactions in this period
+              {% if transaction_count %}No transactions match these filters{% else %}No transactions in this period{% endif %}
             {% endif %}
           </span>
           <form method="get" action="{{ url_for('index') }}">
             <input type="hidden" name="year" value="{{ year }}">
             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
             <input type="hidden" name="page" value="1">
+            {{ transaction_query_inputs() }}
             <label>Rows per page
               <select name="per_page">
                 {% for size in transaction_page_sizes %}
@@ -588,16 +705,20 @@
             </table>
           </div>
         {% else %}
-          <p class="empty-state">Add a transaction by hand or import the converter output to begin.</p>
+          {% if transaction_count %}
+            <p class="empty-state">Try changing or clearing the filters.</p>
+          {% else %}
+            <p class="empty-state">Add a transaction by hand or import the converter output to begin.</p>
+          {% endif %}
         {% endif %}
         {% if transaction_page_count > 1 %}
           <nav class="transaction-page-links" aria-label="Transaction pages">
             {% if transaction_page > 1 %}
-              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page - 1) }}">Previous</a>
+              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page - 1, **transaction_query) }}">Previous</a>
             {% endif %}
             <span>Page {{ transaction_page }} of {{ transaction_page_count }}</span>
             {% if transaction_page < transaction_page_count %}
-              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page + 1) }}">Next</a>
+              <a href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=transaction_page + 1, **transaction_query) }}">Next</a>
             {% endif %}
           </nav>
         {% endif %}
@@ -660,6 +781,7 @@
           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
           <input type="hidden" name="page" value="{{ transaction_page }}">
           <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+          {{ transaction_query_inputs() }}
           <input type="hidden" name="action" value="{{ action }}">
           {% if item %}<input type="hidden" name="transaction_id" value="{{ item.id }}">{% endif %}
           {% if action == 'delete' %}<noscript><label><input type="checkbox" name="delete_confirmed" value="yes" required> Confirm permanent deletion</label></noscript>{% endif %}

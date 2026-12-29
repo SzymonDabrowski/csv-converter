@@ -955,6 +955,204 @@ h3 {
   width: 100%;
 }
 
+.transaction-filters {
+  margin-bottom: 1rem;
+}
+
+.transaction-filter-toolbar {
+  display: inline-flex;
+  border: 1px solid #cbd7ce;
+  border-radius: 0.45rem;
+}
+
+.transaction-filter-toggle {
+  border: 0;
+  border-radius: 0.4rem;
+}
+
+.transaction-filter-toggle + .transaction-filter-toggle {
+  border-left: 1px solid #cbd7ce;
+}
+
+.transaction-filter-toggle[aria-expanded="true"] {
+  background: #e4f2e9;
+  color: #16583b;
+}
+
+.transaction-filter-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.transaction-filter-toolbar[hidden],
+.transaction-filter-panel[hidden] {
+  display: none;
+}
+
+.transaction-filter-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.transaction-filters input,
+.transaction-filters select {
+  width: 100%;
+}
+
+.transaction-choice-group {
+  display: grid;
+  gap: 0.35rem;
+  color: #52635a;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.transaction-choice-dropdown {
+  position: relative;
+}
+
+.transaction-choice-dropdown summary {
+  min-height: 2.45rem;
+  border: 1px solid #cbd7ce;
+  border-radius: 0.45rem;
+  padding: 0.6rem 0.65rem;
+  background: #fff;
+  color: #1b2b25;
+  cursor: pointer;
+}
+
+.transaction-choice-options {
+  position: absolute;
+  z-index: 3;
+  width: 100%;
+  max-height: 15rem;
+  overflow-y: auto;
+  border: 1px solid #cbd7ce;
+  border-radius: 0.45rem;
+  padding: 0.5rem;
+  background: #fff;
+  box-shadow: 0 4px 12px #1b2b2526;
+}
+
+.transaction-choice-options label {
+  display: flex;
+  align-items: center;
+  padding: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.transaction-choice-options input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+}
+
+.transaction-amount-group {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.transaction-amount-field {
+  position: relative;
+  display: block;
+}
+
+.transaction-amount-field input {
+  padding-right: 3rem;
+}
+
+.transaction-amount-field input.transaction-amount-rejected {
+  border-color: #a93630;
+}
+
+.transaction-amount-field span {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.transaction-date-group {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.transaction-date-field {
+  position: relative;
+  display: block;
+}
+
+.transaction-date-field > input {
+  min-width: 0;
+  padding-right: 2.8rem;
+}
+
+.transaction-date-calendar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+}
+
+.transaction-date-calendar[hidden] {
+  display: none;
+}
+
+.transaction-date-calendar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.45rem;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: #52635a;
+}
+
+.transaction-date-calendar button:hover {
+  background: #f3f6f3;
+}
+
+.transaction-date-calendar svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.transaction-date-calendar input {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+.transaction-filter-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.transaction-filter-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.45rem;
+  border: 1px solid #cbd7ce;
+  border-radius: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  text-decoration: none;
+}
+
 .transaction-pagination,
 .transaction-pagination form,
 .transaction-page-links {

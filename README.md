@@ -115,7 +115,13 @@ expiry; removals made before this feature cannot be recovered. Clearing active
 transaction data leaves recoverable removals in place. Future months continue
 to use their spending forecast for budget and savings calculations. The
 transactions table supports 25, 50, 100, or 250 rows per page, and page
-changes keep the table in view.
+changes keep the table in view. Filter it by one or more categories and
+priorities using checkbox dropdowns, description, amount or date, and sort by date
+or amount in either direction. Amount filters accept decimal values with a comma
+or dot and up to two decimal places, including negative values for refunds. Enter
+filter dates as `dd.mm.yyyy`
+or use the calendar icon when supported by the browser. Filters combine and apply to the
+selected year or month; they do not change totals or charts.
 Clearing transaction data also removes
 manual entries. The dashboard's `run.bat`
 explicit-file mode processes only the files selected for that import and writes

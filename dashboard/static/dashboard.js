@@ -382,6 +382,45 @@ async function finishReviewRow(form, message, scrollPosition) {
   }
 }
 
+function openTransactionFilterPanels(root) {
+  return Array.from(
+    root.querySelectorAll(".transaction-filter-panel:not([hidden])"),
+    (panel) => panel.id,
+  );
+}
+
+function updateTransactionChoiceSummary(dropdown) {
+  const count = dropdown.querySelectorAll("input[type='checkbox']:checked").length;
+  const name = dropdown.dataset.choiceName;
+  dropdown.querySelector("summary").textContent = count
+    ? `${count} ${count === 1 ? dropdown.dataset.choiceSingular : name} selected`
+    : `Select ${name}`;
+}
+
+const transactionAmountValues = new WeakMap();
+
+function initializeTransactionFilterControls(root, openPanels) {
+  const toolbar = root.querySelector(".transaction-filter-toolbar");
+  if (!toolbar) {
+    return;
+  }
+  toolbar.hidden = false;
+  toolbar.querySelectorAll(".transaction-filter-toggle").forEach((button) => {
+    const panel = root.querySelector(`#${button.getAttribute("aria-controls")}`);
+    const open = openPanels.includes(panel.id);
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  });
+  root.querySelectorAll(".transaction-date-calendar").forEach((calendar) => {
+    calendar.hidden = typeof calendar.querySelector("input").showPicker !== "function";
+  });
+  root.querySelectorAll(".transaction-choice-dropdown")
+    .forEach(updateTransactionChoiceSummary);
+  root.querySelectorAll(".transaction-amount-field input").forEach((input) => {
+    transactionAmountValues.set(input, input.value);
+  });
+}
+
 function updateDashboardSections(refreshedDocument, selectors) {
   selectors.forEach((selector) => {
     const currentSection = document.querySelector(selector);
@@ -392,6 +431,11 @@ function updateDashboardSections(refreshedDocument, selectors) {
         paginationController
       ) {
         paginationController.abort();
+      }
+      if (selector === "#transactions" || selector === "#transaction-pages") {
+        initializeTransactionFilterControls(
+          refreshedSection, openTransactionFilterPanels(currentSection),
+        );
       }
       currentSection.replaceWith(refreshedSection);
       if (selector === "#monthly-spending") {
@@ -408,6 +452,7 @@ function updateDashboardSections(refreshedDocument, selectors) {
 }
 
 let paginationController = null;
+initializeTransactionFilterControls(document, []);
 
 async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelector) {
   if (paginationController) {
@@ -424,7 +469,13 @@ async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelect
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
-      throw new Error("Could not load transactions. Please try again.");
+      const errorDocument = new DOMParser().parseFromString(
+        await response.text(), "text/html",
+      );
+      const detail = errorDocument.querySelector("p");
+      throw new Error(
+        detail ? detail.textContent : "Could not load transactions. Please try again.",
+      );
     }
     const refreshedDocument = new DOMParser().parseFromString(
       await response.text(),
@@ -437,6 +488,9 @@ async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelect
     if (controller.signal.aborted || !pages.isConnected) {
       return;
     }
+    initializeTransactionFilterControls(
+      refreshedPages, openTransactionFilterPanels(pages),
+    );
     const oldAnchor = pages.querySelector(anchorSelector) || pages;
     const oldTop = oldAnchor.getBoundingClientRect().top;
     pages.replaceWith(refreshedPages);
@@ -462,7 +516,7 @@ async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelect
     }
   } catch (error) {
     if (error.name !== "AbortError") {
-      errorMessage.textContent =
+      errorMessage.textContent = error.message ||
         "Could not load transactions. Please try again or reload the page.";
       const anchor = pages.querySelector(anchorSelector);
       if (anchor) {
@@ -489,15 +543,146 @@ document.addEventListener("click", (event) => {
     return;
   }
   event.preventDefault();
-  const url = new URL(window.location.href);
-  const linkUrl = new URL(link.href);
-  url.searchParams.set("page", linkUrl.searchParams.get("page"));
-  url.searchParams.set("per_page", linkUrl.searchParams.get("per_page"));
+  const url = new URL(link.href);
   const label = link.textContent.trim();
   const focusSelector = label === "Next"
     ? ".transaction-page-links a:last-child"
     : ".transaction-page-links a:first-child";
   loadTransactionPage(url, ".transaction-page-links", true, focusSelector);
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest("form.transaction-filter-panel");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const url = new URL(form.action);
+  url.search = new URLSearchParams(new FormData(form)).toString();
+  const apply = event.submitter && event.submitter.dataset.filterApply === "sorting"
+    ? "sorting" : "filters";
+  loadTransactionPage(
+    url, ".transaction-filters", true, `[data-filter-apply='${apply}']`,
+  );
+});
+
+document.addEventListener("input", (event) => {
+  const input = event.target.closest(".transaction-amount-field input");
+  if (!input) {
+    return;
+  }
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const normalized = input.value.replace(/\./g, ",");
+  const feedback = input.closest(".transaction-amount-group")
+    .querySelector(".transaction-amount-feedback");
+  if (!/^-?(?:[0-9]+(?:,[0-9]{0,2})?)?$/.test(normalized)) {
+    input.value = transactionAmountValues.get(input);
+    const position = Math.min(start, input.value.length);
+    input.setSelectionRange(position, position);
+    input.classList.add("transaction-amount-rejected");
+    feedback.textContent =
+      "Use digits, one comma, and at most two decimal places. A leading minus sign is allowed.";
+    return;
+  }
+  if (input.value !== normalized) {
+    input.value = normalized;
+    input.setSelectionRange(start, end);
+  }
+  transactionAmountValues.set(input, input.value);
+  input.classList.remove("transaction-amount-rejected");
+  feedback.textContent = "";
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".transaction-date-calendar button");
+  if (!button) {
+    return;
+  }
+  const calendar = button.closest(".transaction-date-calendar");
+  const picker = calendar.querySelector("input");
+  const value = calendar.parentElement.querySelector("input[type='text']").value;
+  const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+  picker.value = parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : "";
+  try {
+    picker.showPicker();
+  } catch (error) {
+    const feedback = document.querySelector(".transaction-page-error");
+    feedback.textContent = "Could not open the calendar. Enter the date as dd.mm.yyyy.";
+    feedback.hidden = false;
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const checkbox = event.target.closest(".transaction-choice-dropdown input[type='checkbox']");
+  if (checkbox) {
+    updateTransactionChoiceSummary(checkbox.closest(".transaction-choice-dropdown"));
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const current = event.target.closest(".transaction-choice-dropdown");
+  document.querySelectorAll(".transaction-choice-dropdown[open]").forEach((dropdown) => {
+    if (dropdown !== current) {
+      dropdown.open = false;
+    }
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  const dropdown = event.target.closest(".transaction-choice-dropdown[open]");
+  if (dropdown) {
+    dropdown.open = false;
+    dropdown.querySelector("summary").focus();
+    event.preventDefault();
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const picker = event.target.closest(".transaction-date-calendar input");
+  if (!picker) {
+    return;
+  }
+  const parts = picker.value.split("-");
+  picker.closest(".transaction-date-field").querySelector("input[type='text']").value =
+    parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : "";
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".transaction-filter-toggle");
+  if (!button) {
+    return;
+  }
+  const panel = document.getElementById(button.getAttribute("aria-controls"));
+  const shouldOpen = panel.hidden;
+  button.closest(".transaction-filter-toolbar")
+    .querySelectorAll(".transaction-filter-toggle")
+    .forEach((toggle) => {
+      document.getElementById(toggle.getAttribute("aria-controls")).hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    });
+  if (shouldOpen) {
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".transaction-filter-actions a");
+  if (
+    !link || event.defaultPrevented || event.button !== 0 ||
+    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  loadTransactionPage(
+    new URL(link.href), ".transaction-filters", true,
+    "[data-filter-apply='filters']",
+  );
 });
 
 document.addEventListener("submit", (event) => {

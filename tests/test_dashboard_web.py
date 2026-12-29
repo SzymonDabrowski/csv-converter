@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from dashboard.finance import (
     get_effective_budget,
@@ -374,6 +375,10 @@ class DashboardWebTests(unittest.TestCase):
         )
         self.assertIn(b'name="per_page"', first_page.data)
         self.assertIn(b'value="250"', first_page.data)
+        self.assertIn(b'aria-controls="transaction-filter-fields"', first_page.data)
+        self.assertIn(b'aria-controls="transaction-sort-fields"', first_page.data)
+        self.assertIn(b'aria-label="Transaction filters"', first_page.data)
+        self.assertIn(b'aria-label="Transaction sorting"', first_page.data)
         self.assertIn(b"Next", first_page.data)
         self.assertEqual(first_page.data.count(b'id="transaction-row-'), 25)
         self.assertEqual(second_page.data.count(b'id="transaction-row-'), 2)
@@ -384,6 +389,314 @@ class DashboardWebTests(unittest.TestCase):
         all_rows = self.client.get("/?year=2026&per_page=50")
         self.assertEqual(all_rows.data.count(b'id="transaction-row-'), 27)
         self.assertEqual(self.client.get("/?year=2026&per_page=26").status_code, 400)
+
+    def test_transaction_filters_combine_without_changing_dashboard_totals(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.03.2026\tJedzenie\tEssential\t-4,00\tShop refund\n"
+            "01.03.2026\tJedzenie\tEssential\t12,00\tShop before\n"
+            "02.03.2026\tJedzenie\tEssential\t10,00\tSHOP first\n"
+            "02.03.2026\tJedzenie\tEssential\t9,00\tShop below\n"
+            "03.03.2026\tJedzenie\tEssential\t20,00\tShop last\n"
+            "03.03.2026\tJedzenie\tEssential\t21,00\tShop above\n"
+            "04.03.2026\tJedzenie\tNice to have\t15,00\tShop other priority\n"
+            "05.03.2026\tTransport\tEssential\t15,00\tShop other category\n"
+            "06.03.2026\tJedzenie\tEssential\t15,00\tDifferent merchant\n"
+            "07.03.2026\tJedzenie\tEssential\t15,00\tShop after\n",
+            "transactions.csv",
+        )
+        base = self.client.get("/?year=2026&month=3")
+        filtered = self.client.get(
+            "/",
+            query_string={
+                "year": 2026,
+                "month": 3,
+                "filter_category": "Jedzenie",
+                "filter_priority": "Essential",
+                "filter_description": "sHoP",
+                "amount_min": "10,00",
+                "amount_max": "20.00",
+                "date_from": "02.03.2026",
+                "date_to": "03.03.2026",
+            },
+        )
+        self.assertEqual(filtered.status_code, 200)
+        table = filtered.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Filters (active)", table)
+        self.assertIn(b"Showing 1-2 of 2", table)
+        self.assertIn(b">SHOP first</td>", table)
+        self.assertIn(b">Shop last</td>", table)
+        self.assertNotIn(b">Shop refund</td>", table)
+        self.assertNotIn(b">Shop other priority</td>", table)
+        self.assertNotIn(b">Shop other category</td>", table)
+        self.assertNotIn(b">Different merchant</td>", table)
+        self.assertNotIn(b">Shop before</td>", table)
+        self.assertNotIn(b">Shop after</td>", table)
+        self.assertNotIn(b">Shop below</td>", table)
+        self.assertNotIn(b">Shop above</td>", table)
+        for section in (
+            b"financial-summary",
+            b"spending-breakdown",
+            b"cumulative-savings",
+        ):
+            marker = b'id="' + section + b'"'
+            before = base.data.split(marker, 1)[1].split(b"</section>", 1)[0]
+            after = filtered.data.split(marker, 1)[1].split(b"</section>", 1)[0]
+            self.assertEqual(before, after)
+
+        no_match = self.client.get("/?year=2026&month=3&filter_description=absent")
+        self.assertIn(b"No transactions match these filters", no_match.data)
+        self.assertIn(b"Try changing or clearing the filters.", no_match.data)
+        refund = self.client.get("/?year=2026&month=3&amount_min=-4&amount_max=-4")
+        table = refund.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Showing 1-1 of 1", table)
+        self.assertIn(b">Shop refund</td>", table)
+
+    def test_transaction_sort_and_filters_apply_before_pagination(self):
+        lines = [
+            "01.03.2026\tJedzenie\tEssential\t{},00\tShop {:02d}\n".format(index, index)
+            for index in range(1, 28)
+        ]
+        lines.append("02.03.2026\tTransport\tEssential\t100,00\tOther\n")
+        import_normalized_csv(self.database_path, "".join(lines), "transactions.csv")
+        query = {
+            "year": 2026,
+            "month": 3,
+            "filter_category": "Jedzenie",
+            "filter_description": "shop",
+            "sort_by": "amount",
+            "sort_order": "desc",
+            "per_page": 25,
+        }
+        first = self.client.get("/", query_string=query)
+        table = first.data.split(b'id="transaction-pages"', 1)[1]
+        filter_form = table.split(b'id="transaction-filter-fields"', 1)[1].split(
+            b"</form>", 1
+        )[0]
+        sort_form = table.split(b'id="transaction-sort-fields"', 1)[1].split(
+            b"</form>", 1
+        )[0]
+        self.assertIn(b'name="sort_by" value="amount"', filter_form)
+        self.assertIn(b'name="sort_order" value="desc"', filter_form)
+        self.assertIn(b'name="filter_category" value="Jedzenie"', sort_form)
+        self.assertIn(b'name="filter_description" value="shop"', sort_form)
+        self.assertIn(b"Showing 1-25 of 27", table)
+        self.assertLess(table.index(b">Shop 27</td>"), table.index(b">Shop 03</td>"))
+        self.assertNotIn(b">Shop 02</td>", table)
+        self.assertIn(b"filter_category=Jedzenie", table)
+        self.assertIn(b"sort_order=desc", table)
+        query["page"] = 2
+        second = self.client.get("/", query_string=query)
+        table = second.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Showing 26-27 of 27", table)
+        self.assertLess(table.index(b">Shop 02</td>"), table.index(b">Shop 01</td>"))
+        self.assertNotIn(b">Other</td>", table)
+
+        date_desc = self.client.get(
+            "/?year=2026&month=3&sort_by=date&sort_order=desc&per_page=50"
+        )
+        table = date_desc.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertLess(table.index(b">Other</td>"), table.index(b">Shop 27</td>"))
+        self.assertLess(table.index(b">Shop 27</td>"), table.index(b">Shop 01</td>"))
+
+    def test_multiple_categories_and_priorities_persist_across_pagination(self):
+        lines = [
+            "01.03.2026\t{}\t{}\t1,00\tMatch {:02d}\n".format(
+                "Jedzenie" if index % 2 else "Transport",
+                "Essential" if index % 3 else "Nice to have",
+                index,
+            )
+            for index in range(1, 28)
+        ]
+        lines += [
+            "02.03.2026\tAGD\tEssential\t1,00\tWrong category\n",
+            "03.03.2026\tJedzenie\tShouldn't have\t1,00\tWrong priority\n",
+        ]
+        import_normalized_csv(self.database_path, "".join(lines), "bank.csv")
+        query = {
+            "year": 2026,
+            "month": 3,
+            "filter_category": ["Jedzenie", "Transport"],
+            "filter_priority": ["Essential", "Nice to have"],
+            "sort_by": "date",
+            "sort_order": "asc",
+        }
+
+        first = self.client.get("/", query_string=query)
+        table = first.data.split(b'id="transaction-pages"', 1)[1]
+        filter_form = table.split(b'id="transaction-filter-fields"', 1)[1].split(
+            b"</form>", 1
+        )[0]
+        for field, value in (
+            (b"filter_category", b"Jedzenie"),
+            (b"filter_category", b"Transport"),
+            (b"filter_priority", b"Essential"),
+            (b"filter_priority", b"Nice to have"),
+        ):
+            self.assertIn(
+                b'type="checkbox" name="' + field + b'" value="' + value + b'" checked',
+                filter_form,
+            )
+        self.assertIn(b"<summary>Select categories</summary>", filter_form)
+        self.assertIn(b"<summary>Select priorities</summary>", filter_form)
+        self.assertIn(b'aria-label="Choose from date"><svg', filter_form)
+        self.assertIn(b'aria-label="Choose to date"><svg', filter_form)
+        self.assertNotIn(b">Calendar</button>", filter_form)
+        self.assertIn(b"Showing 1-25 of 27", table)
+        self.assertIn(b"filter_category=Jedzenie&amp;filter_category=Transport", table)
+        self.assertIn(
+            b"filter_priority=Essential&amp;filter_priority=Nice+to+have", table
+        )
+        sort_form = table.split(b'id="transaction-sort-fields"', 1)[1].split(
+            b"</form>", 1
+        )[0]
+        for field, value in (
+            (b"filter_category", b"Jedzenie"),
+            (b"filter_category", b"Transport"),
+            (b"filter_priority", b"Essential"),
+            (b"filter_priority", b"Nice to have"),
+        ):
+            self.assertIn(b'name="' + field + b'" value="' + value + b'"', sort_form)
+        query["page"] = 2
+        second = self.client.get("/", query_string=query)
+        table = second.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Showing 26-27 of 27", table)
+        self.assertIn(b">Match 26</td>", table)
+        self.assertIn(b">Match 27</td>", table)
+        self.assertNotIn(b">Wrong category</td>", table)
+        self.assertNotIn(b">Wrong priority</td>", table)
+
+    def test_date_filter_uses_day_month_year_across_months(self):
+        import_normalized_csv(
+            self.database_path,
+            "19.02.2026\tJedzenie\tEssential\t1,00\tBefore\n"
+            "20.02.2026\tJedzenie\tEssential\t1,00\tFirst\n"
+            "05.03.2026\tJedzenie\tEssential\t1,00\tLast\n"
+            "06.03.2026\tJedzenie\tEssential\t1,00\tAfter\n",
+            "bank.csv",
+        )
+        response = self.client.get(
+            "/?year=2026&date_from=20.02.2026&date_to=05.03.2026"
+        )
+        table = response.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Showing 1-2 of 2", table)
+        self.assertIn(b">First</td>", table)
+        self.assertIn(b">Last</td>", table)
+        self.assertNotIn(b">Before</td>", table)
+        self.assertNotIn(b">After</td>", table)
+        self.assertIn(b'name="date_from" type="text" placeholder="dd.mm.yyyy"', table)
+        self.assertIn(b'name="transaction_date" type="date"', response.data)
+
+    def test_manual_entry_error_preserves_multiple_filter_selections(self):
+        response = self.client.post(
+            "/transactions/add",
+            data={
+                "year": "2026",
+                "transaction_date": "invalid",
+                "filter_category": ["Jedzenie", "Transport"],
+                "filter_priority": ["Essential", "Nice to have"],
+                "date_from": "20.02.2026",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlparse(response.location).query)
+        self.assertEqual(query["filter_category"], ["Jedzenie", "Transport"])
+        self.assertEqual(query["filter_priority"], ["Essential", "Nice to have"])
+        self.assertEqual(query["date_from"], ["20.02.2026"])
+
+    def test_transaction_filters_do_not_hide_duplicate_review(self):
+        duplicate = "01.03.2026\tJedzenie\tEssential\t10,00\tShop\n"
+        other = "02.03.2026\tTransport\tEssential\t5,00\tBus\n"
+        import_normalized_csv(self.database_path, duplicate * 2 + other, "bank.csv")
+
+        response = self.client.get("/?year=2026&month=3&filter_category=Transport")
+
+        self.assertIn(b"2 possible duplicate transactions", response.data)
+        self.assertIn(b"Review duplicates</button>", response.data)
+        table = response.data.split(b'id="transaction-pages"', 1)[1]
+        self.assertIn(b"Showing 1-1 of 1", table)
+        self.assertIn(b">Bus</td>", table)
+        self.assertNotIn(b">Shop</td>", table)
+
+    def test_transaction_filter_rejects_invalid_ranges_and_sort(self):
+        cases = (
+            ({"amount_min": "invalid"}, b"Enter valid minimum and maximum amounts"),
+            (
+                {"amount_min": "2", "amount_max": "1"},
+                b"Minimum amount cannot exceed maximum amount.",
+            ),
+            ({"date_from": "30.02.2026"}, b"Enter valid transaction filter dates"),
+            ({"date_from": "2026-02-28"}, b"Enter valid transaction filter dates"),
+            (
+                {"date_from": "02.03.2026", "date_to": "01.03.2026"},
+                b"Start date cannot be after end date.",
+            ),
+            ({"sort_by": "description"}, b"Choose a valid transaction sort order."),
+        )
+        for query, message in cases:
+            with self.subTest(query=query):
+                response = self.client.get("/", query_string=query)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(message, response.data)
+
+    def test_transaction_amount_filters_accept_decimal_values_and_normalize_dots(self):
+        for value in (
+            "1",
+            "1,0",
+            "1,01",
+            "0,1",
+            "0,06",
+            "12",
+            "12,0",
+            "20",
+            "0,95",
+            "1,00",
+            "25,5",
+            "2.50",
+            "-4.25",
+        ):
+            for field in ("amount_min", "amount_max"):
+                with self.subTest(field=field, value=value):
+                    response = self.client.get(
+                        "/", query_string={"year": 2026, field: value}
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    expected = 'name="{}"'.format(field).encode()
+                    filter_form = response.data.split(
+                        b'id="transaction-filter-fields"', 1
+                    )[1].split(b"</form>", 1)[0]
+                    amount_input = filter_form.split(expected, 1)[1].split(b">", 1)[0]
+                    self.assertIn(
+                        'value="{}"'.format(value.replace(".", ",")).encode(),
+                        amount_input,
+                    )
+                    self.assertIn(b'placeholder="0,00"', amount_input)
+                    self.assertIn("zł".encode(), filter_form)
+
+    def test_transaction_amount_filters_reject_non_decimal_values(self):
+        for field in ("amount_min", "amount_max"):
+            for value in (
+                "1e2",
+                "1,2,3",
+                "12,,00,,,aa",
+                "1,234",
+                "-1.234",
+                "2,",
+                ",5",
+                "+3",
+                "1 000",
+                " 1",
+                "1 ",
+                "12abc",
+            ):
+                with self.subTest(field=field, value=value):
+                    response = self.client.get(
+                        "/", query_string={"year": 2026, field: value}
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn(
+                        b"Enter valid minimum and maximum amounts", response.data
+                    )
 
     def test_duplicate_actions_require_confirmation_and_update_candidates(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"

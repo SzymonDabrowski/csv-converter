@@ -1,7 +1,9 @@
 import os
+import re
 import secrets
 from datetime import date, datetime
-from typing import Dict, Optional
+from decimal import InvalidOperation
+from typing import Dict, List, Optional, Union
 
 from flask import (
     Flask,
@@ -13,6 +15,7 @@ from flask import (
     request,
     url_for,
 )
+from werkzeug.datastructures import MultiDict
 
 from dashboard.finance import (
     build_spending_matrix,
@@ -75,6 +78,16 @@ CHART_COLORS = (
 )
 SALARY_LABELS = ("Dorotka", "Szymon")
 MORTGAGE_LABEL = "Mortgage"
+TRANSACTION_QUERY_FIELDS = (
+    "filter_description",
+    "amount_min",
+    "amount_max",
+    "date_from",
+    "date_to",
+    "sort_by",
+    "sort_order",
+)
+TRANSACTION_MULTI_QUERY_FIELDS = ("filter_category", "filter_priority")
 
 
 def _format_minor(value: int) -> str:
@@ -138,6 +151,18 @@ def _parse_page_number(value: str, label: str) -> int:
     if page < 1:
         raise ValueError("{} must be at least 1.".format(label.capitalize()))
     return page
+
+
+def _parse_filter_date(value: str) -> date:
+    try:
+        result = datetime.strptime(value, "%d.%m.%Y").date()
+    except ValueError as error:
+        raise ValueError(
+            "Enter valid transaction filter dates in dd.mm.yyyy format."
+        ) from error
+    if "{:02d}.{:02d}.{:04d}".format(result.day, result.month, result.year) != value:
+        raise ValueError("Enter valid transaction filter dates in dd.mm.yyyy format.")
+    return result
 
 
 def create_app(database_path: Optional[str] = None) -> Flask:
@@ -210,14 +235,120 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             selected_budget = None
             selected_title = "Full year"
 
+        transaction_filters = {
+            field: (
+                request.args.get(field, "")
+                if field in ("amount_min", "amount_max")
+                else request.args.get(field, "").strip()
+            )
+            for field in TRANSACTION_QUERY_FIELDS
+        }
+        selected_categories = list(
+            dict.fromkeys(
+                value.strip()
+                for value in request.args.getlist("filter_category")
+                if value.strip()
+            )
+        )
+        selected_priorities = list(
+            dict.fromkeys(
+                value.strip()
+                for value in request.args.getlist("filter_priority")
+                if value.strip()
+            )
+        )
+        transaction_filters["sort_by"] = transaction_filters["sort_by"] or "date"
+        transaction_filters["sort_order"] = transaction_filters["sort_order"] or "asc"
+        if transaction_filters["sort_by"] not in (
+            "date",
+            "amount",
+        ) or transaction_filters["sort_order"] not in ("asc", "desc"):
+            abort(400, description="Choose a valid transaction sort order.")
+        for field in ("amount_min", "amount_max"):
+            value = transaction_filters[field]
+            if value and not re.fullmatch(r"-?[0-9]+(?:[.,][0-9]{1,2})?", value):
+                abort(
+                    400,
+                    description="Enter valid minimum and maximum amounts with at most two decimal places.",
+                )
+            transaction_filters[field] = value.replace(".", ",")
+        try:
+            amount_min = (
+                parse_amount(transaction_filters["amount_min"])
+                if transaction_filters["amount_min"]
+                else None
+            )
+            amount_max = (
+                parse_amount(transaction_filters["amount_max"])
+                if transaction_filters["amount_max"]
+                else None
+            )
+        except (ValueError, InvalidOperation):
+            abort(400, description="Enter valid minimum and maximum amounts.")
+        if (
+            amount_min is not None
+            and amount_max is not None
+            and amount_min > amount_max
+        ):
+            abort(400, description="Minimum amount cannot exceed maximum amount.")
+        try:
+            date_from = (
+                _parse_filter_date(transaction_filters["date_from"])
+                if transaction_filters["date_from"]
+                else None
+            )
+            date_to = (
+                _parse_filter_date(transaction_filters["date_to"])
+                if transaction_filters["date_to"]
+                else None
+            )
+        except ValueError as error:
+            abort(400, description=str(error))
+        if date_from is not None and date_to is not None and date_from > date_to:
+            abort(400, description="Start date cannot be after end date.")
+
+        lower_date = date_from.isoformat() if date_from else ""
+        upper_date = date_to.isoformat() if date_to else ""
+        filtered_transactions = [
+            item
+            for item in transactions
+            if (
+                (not selected_categories or item.category in selected_categories)
+                and (not selected_priorities or item.priority in selected_priorities)
+                and transaction_filters["filter_description"].casefold()
+                in item.description.casefold()
+                and (amount_min is None or item.amount_minor >= amount_min)
+                and (amount_max is None or item.amount_minor <= amount_max)
+                and (not lower_date or item.transaction_date >= lower_date)
+                and (not upper_date or item.transaction_date <= upper_date)
+            )
+        ]
+        if transaction_filters["sort_by"] == "amount":
+            filtered_transactions.sort(
+                key=lambda item: (item.amount_minor, item.id),
+                reverse=transaction_filters["sort_order"] == "desc",
+            )
+        else:
+            filtered_transactions.sort(
+                key=lambda item: (item.transaction_date, item.id),
+                reverse=transaction_filters["sort_order"] == "desc",
+            )
+        transaction_query: Dict[str, Union[str, List[str]]] = {
+            field: value for field, value in transaction_filters.items() if value
+        }
+        if selected_categories:
+            transaction_query["filter_category"] = selected_categories
+        if selected_priorities:
+            transaction_query["filter_priority"] = selected_priorities
         transaction_count = len(transactions)
+        filtered_transaction_count = len(filtered_transactions)
         transaction_page_count = max(
-            1, (transaction_count + page_size - 1) // page_size
+            1, (filtered_transaction_count + page_size - 1) // page_size
         )
         page = min(page, transaction_page_count)
         transaction_start = (page - 1) * page_size
-        transaction_end = min(transaction_start + page_size, transaction_count)
-        display_transactions = transactions[transaction_start:transaction_end]
+        transaction_end = min(transaction_start + page_size, filtered_transaction_count)
+        display_transactions = filtered_transactions[transaction_start:transaction_end]
         transaction_default_date = "{:04d}-{:02d}-01".format(year, month or 1)
 
         connection_defaults = _get_shared_defaults(database_path)
@@ -518,6 +649,27 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             mortgage_label=MORTGAGE_LABEL,
             year_details=year_details,
             transaction_count=transaction_count,
+            filtered_transaction_count=filtered_transaction_count,
+            transaction_filters=transaction_filters,
+            transaction_query=transaction_query,
+            selected_categories=selected_categories,
+            selected_priorities=selected_priorities,
+            transaction_filters_active=bool(selected_categories or selected_priorities)
+            or any(
+                transaction_filters[field]
+                for field in TRANSACTION_QUERY_FIELDS
+                if field not in ("sort_by", "sort_order")
+            ),
+            transaction_sort_active=(
+                transaction_filters["sort_by"] != "date"
+                or transaction_filters["sort_order"] != "asc"
+            ),
+            transaction_categories=sorted(
+                {item.category for item in transactions}, key=str.casefold
+            ),
+            transaction_priorities=sorted(
+                {item.priority for item in transactions}, key=str.casefold
+            ),
             transactions=display_transactions,
             transaction_page=page,
             transaction_page_count=transaction_page_count,
@@ -916,7 +1068,7 @@ def _get_month_overrides(
         connection.close()
 
 
-def _dashboard_url(form: Dict[str, str]) -> str:
+def _dashboard_url(form: MultiDict) -> str:
     try:
         year = _parse_year(form.get("year", str(date.today().year)))
     except ValueError:
@@ -929,7 +1081,7 @@ def _dashboard_url(form: Dict[str, str]) -> str:
             month = None
     else:
         month = None
-    values = {"year": year}
+    values: Dict[str, Union[int, str, List[str]]] = {"year": year}
     if month is not None:
         values["month"] = month
     try:
@@ -940,4 +1092,12 @@ def _dashboard_url(form: Dict[str, str]) -> str:
     if page_size in (25, 50, 100, 250):
         values["page"] = page
         values["per_page"] = page_size
+    for field in TRANSACTION_QUERY_FIELDS:
+        value = form.get(field, "").strip()
+        if value:
+            values[field] = value
+    for field in TRANSACTION_MULTI_QUERY_FIELDS:
+        selections = [value.strip() for value in form.getlist(field) if value.strip()]
+        if selections:
+            values[field] = selections
     return url_for("index", **values)
