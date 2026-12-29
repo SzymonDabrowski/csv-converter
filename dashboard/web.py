@@ -313,9 +313,25 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             maximum_balance += 1
         plot_top = 18
         plot_bottom = 188
-        plot_left = 42
-        plot_right = 758
+        plot_left = 150
+        plot_right = 884
         plot_span = maximum_balance - minimum_balance
+        scale_ticks = []
+        for value in sorted(
+            {
+                minimum_balance,
+                (minimum_balance + maximum_balance) // 2,
+                maximum_balance,
+            },
+            reverse=True,
+        ):
+            scale_ticks.append(
+                {
+                    "value": value,
+                    "y": plot_top
+                    + (maximum_balance - value) * (plot_bottom - plot_top) / plot_span,
+                }
+            )
         savings_points = []
         for index, details in enumerate(year_details):
             balance = details.summary.annual_total_minor
@@ -452,6 +468,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
             savings_points=savings_points,
+            scale_ticks=scale_ticks,
             actual_line=actual_line,
             forecast_line=forecast_line,
             zero_y=zero_y,

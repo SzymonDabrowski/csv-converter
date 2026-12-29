@@ -275,6 +275,33 @@ if (spendingChartPanel) {
   spendingChartPanel.addEventListener("focusout", handleChartExit);
 }
 
+const savingsChart = document.querySelector(".balance-chart");
+if (savingsChart) {
+  const savingsDetail = document.querySelector("#savings-hover-detail");
+  function getSavingsPoint(target) {
+    return target instanceof Element ? target.closest(".balance-point") : null;
+  }
+  function showSavingsValue(event) {
+    const point = getSavingsPoint(event.target);
+    if (point) {
+      savingsDetail.textContent = point.dataset.chartDetail;
+    }
+  }
+  function clearSavingsValue(event) {
+    const point = getSavingsPoint(event.target);
+    const nextPoint = getSavingsPoint(event.relatedTarget);
+    if (point && !nextPoint) {
+      savingsDetail.textContent =
+        "Hover over or focus a month to see its value.";
+    }
+  }
+
+  savingsChart.addEventListener("pointerover", showSavingsValue);
+  savingsChart.addEventListener("pointerout", clearSavingsValue);
+  savingsChart.addEventListener("focusin", showSavingsValue);
+  savingsChart.addEventListener("focusout", clearSavingsValue);
+}
+
 function createCompletionCell(row, message) {
   const cell = document.createElement("td");
   cell.className = "review-completion-cell";

@@ -416,18 +416,23 @@
           <span class="subtle">Dashed line shows editable forecasts</span>
         </div>
         <div class="balance-chart-wrap">
-          <svg class="balance-chart" viewBox="0 0 800 224" role="img" aria-label="Cumulative savings for {{ year }}">
-            <line x1="42" y1="{{ zero_y }}" x2="758" y2="{{ zero_y }}" class="zero-axis"></line>
+          <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}">
+            {% for tick in scale_ticks %}
+              {% if tick.value != 0 %}<line x1="150" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
+              <text x="140" y="{{ tick.y + 4 }}" text-anchor="end" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
+            {% endfor %}
+            <line x1="150" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>
             {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
             {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
             {% for point in savings_points %}
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}">
+              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}" tabindex="0" data-chart-detail="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}" aria-label="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}">
                 <title>{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}</title>
               </circle>
-              <text x="{{ point.x }}" y="211" text-anchor="middle" class="chart-label">{{ point.month }}</text>
+              <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label">{{ point.month }}</text>
             {% endfor %}
           </svg>
         </div>
+        <p class="chart-hover-detail" id="savings-hover-detail" role="status" aria-live="polite">Hover over or focus a month to see its value.</p>
         <div class="table-wrap">
           <table class="monthly-savings">
             <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th>Type</th></tr></thead>

@@ -770,9 +770,24 @@ h3 {
 .balance-chart {
   display: block;
   width: 100%;
-  min-width: 580px;
+  min-width: 720px;
   height: auto;
   overflow: visible;
+}
+
+.balance-gridline {
+  stroke: #e5ebe6;
+  stroke-width: 1;
+}
+
+.balance-axis-label {
+  fill: #65756c;
+  font-size: 11px;
+}
+
+.balance-month-label {
+  fill: #52635a;
+  font-size: 12px;
 }
 
 .zero-axis {

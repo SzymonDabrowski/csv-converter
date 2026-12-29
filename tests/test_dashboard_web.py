@@ -176,6 +176,10 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="summary-count"', response.data)
         self.assertIn(b"Cumulative savings", response.data)
         self.assertIn(b"forecast-line", response.data)
+        self.assertIn(b'class="balance-gridline"', response.data)
+        self.assertIn(b'class="balance-axis-label"', response.data)
+        self.assertIn(b'id="savings-hover-detail"', response.data)
+        self.assertIn(b'data-chart-detail="Jan:', response.data)
         self.assertIn(b"Forecast", response.data)
 
     def test_monthly_spending_chart_includes_priority_breakdown(self):
