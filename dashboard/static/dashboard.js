@@ -15,6 +15,59 @@ document.addEventListener("click", (event) => {
   }
 });
 
+document.querySelectorAll(".inline-income-form").forEach((form) => {
+  const edit = form.parentElement.querySelector(".income-edit-button");
+  const displays = form.querySelectorAll(".income-value-display");
+  const inputs = form.querySelectorAll(".income-value-input");
+  const actions = form.querySelector(".income-edit-actions");
+  const cancel = form.querySelector(".income-cancel-button");
+
+  function closeEditor() {
+    form.reset();
+    inputs.forEach((input) => {
+      input.hidden = true;
+      input.disabled = true;
+    });
+    displays.forEach((display) => { display.hidden = false; });
+    actions.hidden = true;
+    edit.hidden = false;
+    edit.focus();
+  }
+
+  edit.addEventListener("click", () => {
+    displays.forEach((display) => { display.hidden = true; });
+    inputs.forEach((input) => {
+      input.disabled = false;
+      input.hidden = false;
+    });
+    actions.hidden = false;
+    edit.hidden = true;
+    inputs[0].focus();
+    inputs[0].select();
+  });
+  cancel.addEventListener("click", closeEditor);
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      actions.hidden ||
+      event.defaultPrevented ||
+      document.querySelector("dialog[open]") ||
+      event.target.closest(".transaction-choice-dropdown[open]")
+    ) {
+      return;
+    }
+    event.preventDefault();
+    closeEditor();
+  });
+  form.addEventListener("submit", () => {
+    inputs.forEach((input) => {
+      if (input.dataset.inherited === "true" && input.value === input.defaultValue) {
+        input.value = "";
+      }
+    });
+  });
+});
+
 ["import", "settings"].forEach((name) => {
   const dialog = document.querySelector(`#${name}-dialog`);
   if (!dialog) {

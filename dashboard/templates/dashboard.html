@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -24,6 +24,12 @@
           {% endif %}
         {% endif %}
       {% endfor %}
+    {% endmacro %}
+    {% macro editable_income_value(field, label, value, override, default) %}
+      <dd>
+        <span class="income-value-display">{{ format_minor(value) }}</span>
+        <input class="income-value-input" aria-label="{{ label }}" aria-describedby="income-edit-help" name="{{ field }}" type="number" min="0" step="0.01" value="{{ format_input(value) }}" placeholder="{{ format_input(default) }}" data-inherited="{{ 'true' if override is none else 'false' }}" disabled hidden>
+      </dd>
     {% endmacro %}
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
@@ -225,26 +231,43 @@
       <section class="summary-groups panel{% if not month %} year-summary{% endif %}" id="financial-summary" aria-label="Financial summary">
         {% if month %}
           <section class="summary-group income-summary" aria-labelledby="income-summary-title">
-            <h2 id="income-summary-title">Income and monthly budget</h2>
-            <dl class="summary-list">
-              <div class="summary-row summary-income">
-                <dt>{{ salary_labels[0] }}</dt>
-                <dd>{{ format_minor(summary_salary_one) }}</dd>
+            <div class="income-heading">
+              <h2 id="income-summary-title">Income and monthly budget</h2>
+              <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 11.5 2.5 13.5l2-.5 8-8-1.5-1.5-8 8ZM10 4.5l1.5 1.5"></path></svg>
+              </button>
+            </div>
+            <form class="inline-income-form" method="post" action="{{ url_for('update_month_income') }}">
+              <input type="hidden" name="year" value="{{ year }}">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="page" value="{{ transaction_page }}">
+              <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+              {{ transaction_query_inputs() }}
+              <dl class="summary-list">
+                <div class="summary-row summary-income">
+                  <dt>{{ salary_labels[0] }}</dt>
+                  {{ editable_income_value('salary_one', salary_labels[0], summary_salary_one, overrides.salary_one_minor, defaults.salary_one_minor) }}
+                </div>
+                <div class="summary-row summary-income">
+                  <dt>{{ salary_labels[1] }}</dt>
+                  {{ editable_income_value('salary_two', salary_labels[1], summary_salary_two, overrides.salary_two_minor, defaults.salary_two_minor) }}
+                </div>
+                <div class="summary-row summary-mortgage">
+                  <dt>{{ mortgage_label }}</dt>
+                  {{ editable_income_value('mortgage', mortgage_label, summary_mortgage, overrides.mortgage_minor, defaults.mortgage_minor) }}
+                </div>
+                <div class="summary-row summary-budget">
+                  <dt>Budget <small>Income after mortgage</small></dt>
+                  <dd>{{ format_minor(summary_budget) }}</dd>
+                </div>
+              </dl>
+              <div class="income-edit-actions" hidden>
+                <p class="subtle" id="income-edit-help">Leave a field blank to use its shared default.</p>
+                <button type="submit">Save</button>
+                <button class="secondary-button income-cancel-button" type="button">Cancel</button>
               </div>
-              <div class="summary-row summary-income">
-                <dt>{{ salary_labels[1] }}</dt>
-                <dd>{{ format_minor(summary_salary_two) }}</dd>
-              </div>
-              <div class="summary-row summary-mortgage">
-                <dt>{{ mortgage_label }}</dt>
-                <dd>{{ format_minor(summary_mortgage) }}</dd>
-              </div>
-              <div class="summary-row summary-budget">
-                <dt>Budget <small>Income after mortgage</small></dt>
-                <dd>{{ format_minor(summary_budget) }}</dd>
-              </div>
-            </dl>
-            <details class="income-edit">
+            </form>
+            <noscript><details class="income-edit">
               <summary>Edit income and mortgage</summary>
               <form class="settings-form" method="post" action="{{ url_for('update_month_income') }}">
                 <input type="hidden" name="year" value="{{ year }}">
@@ -257,7 +280,7 @@
                 </div>
                 <button type="submit">Save</button>
               </form>
-            </details>
+            </details></noscript>
           </section>
         {% endif %}
         <section class="summary-group period-summary" aria-labelledby="period-summary-title">

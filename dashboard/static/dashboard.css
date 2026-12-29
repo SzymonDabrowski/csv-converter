@@ -300,8 +300,84 @@ h3 {
   border-bottom: 0;
 }
 
+.income-summary .summary-row,
+.summary-groups:not(.year-summary) .period-summary .summary-row {
+  align-items: center;
+}
+
+.income-summary .summary-row dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .income-summary .summary-budget {
   border-top: 1px solid #dfe7e1;
+}
+
+.income-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+  margin-bottom: 0.7rem;
+}
+
+.income-heading h2 {
+  margin-bottom: 0;
+}
+
+.summary-groups:not(.year-summary) .period-summary h2 {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.income-edit-button[hidden],
+.income-edit-actions[hidden] {
+  display: none;
+}
+
+.income-edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.4rem;
+  border-color: transparent;
+  background: transparent;
+  color: #718078;
+}
+
+.income-edit-button:hover {
+  background: #f3f6f3;
+  color: #173c2c;
+}
+
+.income-edit-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.income-value-input {
+  width: 8rem;
+  min-width: 0;
+  min-height: 2rem;
+  height: 2rem;
+  padding: 0.3rem 0.4rem;
+  font-size: var(--font-size-body);
+  text-align: right;
+}
+
+.income-edit-actions {
+  margin-top: 0.5rem;
+  text-align: right;
+}
+
+.income-edit-actions p {
+  margin: 0 0 0.5rem;
 }
 
 .period-summary .summary-row {

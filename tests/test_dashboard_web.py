@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+from werkzeug.datastructures import MultiDict
+
 from dashboard.finance import (
     get_effective_budget,
     get_year_settings,
@@ -90,18 +92,22 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Mortgage", response.data)
         self.assertIn(b'aria-labelledby="period-summary-title"', response.data)
         self.assertIn(b"Month overview", response.data)
+        overview = response.data.split(b'aria-labelledby="period-summary-title"', 1)[
+            1
+        ].split(b"</section>", 1)[0]
         self.assertRegex(
-            response.data,
+            overview,
             rb'<div class="summary-row summary-mortgage">\s*<dt>Spending',
         )
         self.assertRegex(
-            response.data,
-            rb'<div class="summary-row summary-income">\s*<dt>Monthly balance</dt>',
+            overview,
+            rb'<div class="summary-row summary-income">\s*<dt>Balance</dt>',
         )
         self.assertLess(
-            response.data.index(b"<dt>Monthly balance</dt>"),
-            response.data.index(b"<dt>Spending"),
+            overview.index(b"<dt>Balance</dt>"),
+            overview.index(b"<dt>Spending"),
         )
+        self.assertIn(b"<dt>Cumulative savings February</dt>", overview)
         self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
@@ -222,23 +228,23 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Monthly spending", response.data)
         self.assertIn(b"Actual transactions", response.data)
         self.assertIn(b"Year overview", response.data)
-        self.assertIn(b"Year income", response.data)
+        overview = response.data.split(b'aria-labelledby="period-summary-title"', 1)[
+            1
+        ].split(b"</section>", 1)[0]
         self.assertIn(
-            b'class="summary-row summary-year-income summary-income"', response.data
+            b'class="summary-row summary-year-income summary-income"', overview
         )
-        self.assertIn(b'class="summary-row summary-mortgage"', response.data)
-        self.assertIn("36 000,00".encode("utf-8"), response.data)
+        self.assertIn(b'class="summary-row summary-mortgage"', overview)
+        self.assertIn("36 000,00".encode("utf-8"), overview)
         self.assertNotIn(b"Dorotka monthly default", response.data)
         self.assertNotIn(b"Mortgage monthly default", response.data)
-        self.assertIn(b"Year spending", response.data)
-        self.assertIn(b"Year-end cumulative savings", response.data)
         self.assertLess(
-            response.data.index(b"<dt>Year income</dt>"),
-            response.data.index(b"<dt>Year spending"),
+            overview.index(b"<dt>Income</dt>"),
+            overview.index(b"<dt>Spending"),
         )
         self.assertLess(
-            response.data.index(b"<dt>Year spending"),
-            response.data.index(b"<dt>Year-end cumulative savings"),
+            overview.index(b"<dt>Spending"),
+            overview.index(b"<dt>Cumulative savings"),
         )
         self.assertIn(b'class="summary-count"', response.data)
         self.assertIn(b"Cumulative savings", response.data)
@@ -562,6 +568,11 @@ class DashboardWebTests(unittest.TestCase):
             marker = b'id="' + section + b'"'
             before = base.data.split(marker, 1)[1].split(b"</section>", 1)[0]
             after = filtered.data.split(marker, 1)[1].split(b"</section>", 1)[0]
+            if section == b"financial-summary":
+                before = re.sub(rb'<input type="hidden"[^>]*>', b"", before)
+                after = re.sub(rb'<input type="hidden"[^>]*>', b"", after)
+                before = re.sub(rb"\s+", b" ", before)
+                after = re.sub(rb"\s+", b" ", after)
             self.assertEqual(before, after)
 
         no_match = self.client.get("/?year=2026&month=3&filter_description=absent")
@@ -1357,6 +1368,101 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(budget.salary_two_minor, 0)
         self.assertEqual(budget.mortgage_minor, 35000)
         self.assertEqual(budget.forecast_minor, 40000)
+
+    def test_inline_income_edit_saves_together_and_preserves_forecast(self):
+        save_budget_defaults(self.database_path, 10000, 20000, 30000, 40000)
+        save_monthly_overrides(self.database_path, 2026, 2, 11000, 22000, 33000, 44000)
+        dashboard = self.client.get("/?year=2026&month=2")
+        self.assertEqual(
+            dashboard.data.count(b'aria-label="Edit income and mortgage"'), 1
+        )
+        for field in ("salary_one", "salary_two", "mortgage"):
+            self.assertIn(
+                ('name="{}" type="number"'.format(field)).encode(),
+                dashboard.data,
+            )
+        self.assertIn(b'<noscript><details class="income-edit">', dashboard.data)
+        response = self.client.post(
+            "/budget/month/income",
+            data={
+                "year": "2026",
+                "month": "2",
+                "salary_one": "150.00",
+                "salary_two": "0",
+                "mortgage": "",
+                "filter_description": "shop",
+                "per_page": "50",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Monthly income and mortgage saved.", response.data)
+        self.assertIn(b'name="per_page" data-applied="50"', response.data)
+        save_budget_defaults(self.database_path, 10000, 20000, 31000, 40000)
+        budget = get_effective_budget(self.database_path, 2026, 2)
+        self.assertEqual(
+            (
+                budget.salary_one_minor,
+                budget.salary_two_minor,
+                budget.mortgage_minor,
+                budget.forecast_minor,
+            ),
+            (15000, 0, 31000, 44000),
+        )
+
+    def test_inline_income_edit_rejects_invalid_requests(self):
+        save_monthly_overrides(self.database_path, 2026, 2, 11000, 22000, 33000, 44000)
+        for amount, message in (
+            ("-1", b"Monthly overrides cannot be negative."),
+            ("999999999999999999999999", b"Monthly override amount is too large."),
+        ):
+            with self.subTest(amount=amount):
+                response = self.client.post(
+                    "/budget/month/income",
+                    data={
+                        "year": "2026",
+                        "month": "2",
+                        "salary_one": "500",
+                        "salary_two": amount,
+                        "mortgage": "",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertIn(message, response.data)
+        response = self.client.post(
+            "/budget/month/income",
+            data={"year": "2026", "month": "2"},
+            follow_redirects=True,
+        )
+        self.assertIn(
+            b"All income and mortgage fields must be provided.", response.data
+        )
+        duplicate = self.client.post(
+            "/budget/month/income",
+            data=MultiDict(
+                [
+                    ("year", "2026"),
+                    ("month", "2"),
+                    ("salary_one", "1"),
+                    ("salary_one", "2"),
+                    ("salary_two", "1"),
+                    ("mortgage", "1"),
+                ]
+            ),
+            follow_redirects=True,
+        )
+        self.assertIn(
+            b"All income and mortgage fields must be provided.", duplicate.data
+        )
+        budget = get_effective_budget(self.database_path, 2026, 2)
+        self.assertEqual(
+            (
+                budget.salary_one_minor,
+                budget.salary_two_minor,
+                budget.mortgage_minor,
+                budget.forecast_minor,
+            ),
+            (11000, 22000, 33000, 44000),
+        )
 
     def test_year_monthly_overrides_save_multiple_months_atomically(self):
         save_budget_defaults(self.database_path, 10000, 20000, 30000, 40000)
