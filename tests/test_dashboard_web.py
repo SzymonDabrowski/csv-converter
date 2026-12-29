@@ -14,6 +14,7 @@ from dashboard.store import (
     ConverterImportSummary,
     import_converter_outputs,
     import_normalized_csv,
+    list_duplicate_groups,
     list_pending_ambiguous,
     list_transactions,
 )
@@ -389,8 +390,9 @@ class DashboardWebTests(unittest.TestCase):
         transactions = list_transactions(self.database_path, 2026, 11)
         dashboard = self.client.get("/?year=2026&month=11")
         self.assertIn(b"Possible duplicate", dashboard.data)
-        self.assertIn(b">Keep<", dashboard.data)
-        self.assertIn(b">Remove<", dashboard.data)
+        self.assertIn(b"Review duplicates", dashboard.data)
+        self.assertIn(b'name="keep_id"', dashboard.data)
+        self.assertNotIn(b'class="duplicate-review-actions"', dashboard.data)
 
         rejected = self.client.post(
             "/transactions/{}/duplicate".format(transactions[1].id),
@@ -428,6 +430,68 @@ class DashboardWebTests(unittest.TestCase):
         remaining = list_transactions(self.database_path, 2026, 11)
         self.assertEqual(len(remaining), 1)
         self.assertFalse(remaining[0].duplicate_candidate)
+
+    def test_duplicate_modal_respects_period_and_is_not_limited_by_page(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        other = "20.12.2026\tJedzenie\tEssential\t8,00\tOther\n"
+        import_normalized_csv(self.database_path, row * 27 + other * 2, "bank.csv")
+
+        november = self.client.get("/?year=2026&month=11&per_page=25")
+        december = self.client.get("/?year=2026&month=12")
+        self.assertIn(b"<strong>Warning:</strong> 27 possible duplicate", november.data)
+        self.assertIn(b"27 possible duplicate transactions", november.data)
+        self.assertIn(b'name="fingerprint" value="', november.data)
+        self.assertEqual(november.data.count(b'name="member_id"'), 27)
+        self.assertNotIn(b">Other</dd>", november.data)
+        self.assertEqual(december.data.count(b'name="member_id"'), 2)
+        self.assertIn(b">Other</dd>", december.data)
+
+    def test_duplicate_modal_starts_with_one_group_and_navigation(self):
+        first = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        second = "21.11.2026\tJedzenie\tEssential\t8,00\tOther\n"
+        import_normalized_csv(self.database_path, first * 2 + second * 2, "bank.csv")
+
+        dashboard = self.client.get("/?year=2026&month=11")
+
+        self.assertIn(b"Group 1 of 2", dashboard.data)
+        self.assertIn(b'data-duplicate-navigation="-1" disabled', dashboard.data)
+        self.assertIn(b'data-duplicate-navigation="1" >Next', dashboard.data)
+        self.assertEqual(dashboard.data.count(b" hidden>\n                  <input"), 1)
+
+    def test_duplicate_group_review_requires_confirmation_and_rejects_stale_data(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "first.csv")
+        members = [str(item.id) for item in list_transactions(self.database_path, 2026)]
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        data = {
+            "fingerprint": list_duplicate_groups(self.database_path, 2026)[
+                0
+            ].fingerprint,
+            "member_id": members,
+            "keep_id": [members[0]],
+        }
+
+        rejected = self.client.post(
+            "/transactions/duplicates/review", data=data, headers=headers
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+        data["remove_confirmed"] = "yes"
+        import_normalized_csv(self.database_path, row, "second.csv")
+        stale = self.client.post(
+            "/transactions/duplicates/review", data=data, headers=headers
+        )
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 3)
+        data["member_id"] = [
+            str(item.id) for item in list_transactions(self.database_path, 2026)
+        ]
+        accepted = self.client.post(
+            "/transactions/duplicates/review", data=data, headers=headers
+        )
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.get_json(), {"status": "reviewed"})
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
 
     def test_ambiguous_rows_wait_for_a_dashboard_decision(self):
         import_converter_outputs(

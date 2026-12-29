@@ -105,7 +105,10 @@ minus mortgage minus spending, and the annual total adds each month's balance
 to the year's opening amount. Repeated transactions are imported rather than discarded and are
 marked as possible duplicates for review. Transactions can also be added by
 hand, including negative amounts for refunds; matching manual entries are
-flagged as possible duplicates. Future months continue to use their spending
+flagged as possible duplicates. Use Review duplicates above the transactions
+table to compare matching entries for the selected period and choose which to
+keep. Unselected entries are removed only after confirmation and remain in
+totals until then. Future months continue to use their spending
 forecast for budget and savings calculations. The transactions table supports
 25, 50, 100, or 250 rows per page, and page changes keep the table in view.
 Clearing transaction data also removes

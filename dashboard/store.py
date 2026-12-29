@@ -113,6 +113,26 @@ class TransactionRow(NamedTuple):
     duplicate_candidate: bool
 
 
+class DuplicateTransaction(NamedTuple):
+    id: int
+    transaction_date: str
+    category: str
+    priority: str
+    amount_minor: int
+    description: str
+    source_file: str
+    imported_at: str
+
+
+class DuplicateGroup(NamedTuple):
+    fingerprint: str
+    transactions: List[DuplicateTransaction]
+
+
+class DuplicateReviewConflict(ValueError):
+    pass
+
+
 class MonthlyBudget(NamedTuple):
     salary_one_minor: int
     salary_two_minor: int
@@ -626,6 +646,107 @@ def resolve_duplicate_candidate(
         connection.close()
 
 
+def list_duplicate_groups(
+    database_path: str, year: int, month: Optional[int] = None
+) -> List[DuplicateGroup]:
+    """Return all members of matching groups with at least one pending candidate."""
+    lower, upper = _transaction_date_bounds(year, month)
+    connection = connect(database_path)
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, transaction_date, category, priority, amount_minor,
+                   description, source_file, imported_at, fingerprint
+            FROM transactions
+            WHERE transaction_date >= ? AND transaction_date < ?
+              AND fingerprint IN (
+                  SELECT fingerprint FROM transactions WHERE duplicate_candidate = 1
+              )
+            ORDER BY transaction_date, id
+            """,
+            (lower, upper),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    groups: Dict[str, List[DuplicateTransaction]] = {}
+    for row in rows:
+        groups.setdefault(row["fingerprint"], []).append(
+            DuplicateTransaction(
+                row["id"],
+                row["transaction_date"],
+                row["category"],
+                row["priority"],
+                row["amount_minor"],
+                row["description"],
+                row["source_file"],
+                row["imported_at"],
+            )
+        )
+    return [
+        DuplicateGroup(fingerprint, transactions)
+        for fingerprint, transactions in groups.items()
+    ]
+
+
+def resolve_duplicate_group(
+    database_path: str,
+    fingerprint: str,
+    member_ids: Sequence[int],
+    keep_ids: Sequence[int],
+    remove_confirmed: bool,
+) -> None:
+    """Apply one complete comparison atomically, rejecting outdated snapshots."""
+    members = set(member_ids)
+    kept = set(keep_ids)
+    if (
+        not members
+        or len(members) != len(member_ids)
+        or len(kept) != len(keep_ids)
+        or not kept.issubset(members)
+        or any(
+            not isinstance(item, int) or item < 1 or item > 9223372036854775807
+            for item in member_ids
+        )
+    ):
+        raise ValueError("Invalid duplicate transaction selection.")
+
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            first = connection.execute(
+                "SELECT fingerprint FROM transactions WHERE id = ?", (member_ids[0],)
+            ).fetchone()
+            if first is None or first["fingerprint"] != fingerprint:
+                raise DuplicateReviewConflict(
+                    "This duplicate group has changed. Reload the page before reviewing it."
+                )
+            rows = connection.execute(
+                "SELECT id, duplicate_candidate FROM transactions WHERE fingerprint = ?",
+                (first["fingerprint"],),
+            ).fetchall()
+            if {row["id"] for row in rows} != members or not any(
+                row["duplicate_candidate"] for row in rows
+            ):
+                raise DuplicateReviewConflict(
+                    "This duplicate group has changed. Reload the page before reviewing it."
+                )
+            removed = members - kept
+            if removed and not remove_confirmed:
+                raise ValueError("Confirm removal before deleting transactions.")
+            connection.executemany(
+                "DELETE FROM transactions WHERE id = ?",
+                ((item,) for item in removed),
+            )
+            connection.executemany(
+                "UPDATE transactions SET duplicate_candidate = 0 WHERE id = ?",
+                ((item,) for item in kept),
+            )
+    finally:
+        connection.close()
+
+
 def add_manual_transaction(
     database_path: str,
     transaction_date: str,
@@ -692,22 +813,21 @@ def add_manual_transaction(
         connection.close()
 
 
+def _transaction_date_bounds(year: int, month: Optional[int]) -> Tuple[str, str]:
+    if month is None:
+        return "{}-01-01".format(year), "{}-01-01".format(year + 1)
+    if month < 1 or month > 12:
+        raise ValueError("Month must be between 1 and 12.")
+    lower = "{:04d}-{:02d}-01".format(year, month)
+    upper_date = datetime(year + (month == 12), month % 12 + 1, 1)
+    return lower, upper_date.strftime(_NORMALIZED_DATE_FORMAT)
+
+
 def list_transactions(
     database_path: str, year: int, month: Optional[int] = None
 ) -> List[TransactionRow]:
     """Return transactions for a year, optionally narrowed to a month."""
-    if month is None:
-        lower = "{}-01-01".format(year)
-        upper = "{}-01-01".format(year + 1)
-        parameters: Sequence[object] = (lower, upper)
-    else:
-        if month < 1 or month > 12:
-            raise ValueError("Month must be between 1 and 12.")
-        lower = "{:04d}-{:02d}-01".format(year, month)
-        upper_date = datetime(year + (month == 12), month % 12 + 1, 1)
-        upper = upper_date.strftime(_NORMALIZED_DATE_FORMAT)
-        parameters = (lower, upper)
-
+    parameters = _transaction_date_bounds(year, month)
     connection = connect(database_path)
     try:
         rows = connection.execute(

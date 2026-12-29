@@ -10,15 +10,18 @@ from dashboard.finance import (
     save_year_settings,
 )
 from dashboard.store import (
+    DuplicateReviewConflict,
     add_manual_transaction,
     clear_imported_data,
     import_converter_outputs,
     import_normalized_csv,
+    list_duplicate_groups,
     list_pending_ambiguous,
     list_transactions,
     resolve_ambiguous,
     resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
+    resolve_duplicate_group,
 )
 
 
@@ -135,6 +138,70 @@ class DashboardStoreTests(unittest.TestCase):
         remaining = list_transactions(self.database_path, 2026, 11)
         self.assertEqual(len(remaining), 2)
         self.assertTrue(all(item.duplicate_candidate for item in remaining))
+
+    def test_duplicate_groups_include_previously_kept_matches_and_respect_period(self):
+        november = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        december = "20.12.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, november * 2, "first.csv")
+        import_normalized_csv(self.database_path, december * 2, "second.csv")
+        first_id = list_transactions(self.database_path, 2026, 11)[0].id
+        resolve_duplicate_candidate(self.database_path, first_id, "keep")
+
+        groups = list_duplicate_groups(self.database_path, 2026, 11)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(len(groups[0].transactions), 2)
+        self.assertEqual(groups[0].transactions[0].id, first_id)
+        self.assertEqual(groups[0].transactions[0].source_file, "first.csv")
+        self.assertEqual(len(list_duplicate_groups(self.database_path, 2026)), 2)
+        self.assertEqual(list_duplicate_groups(self.database_path, 2027), [])
+
+    def test_duplicate_group_can_keep_all_some_or_none(self):
+        for day, kept_count in ((1, 3), (2, 1), (3, 0)):
+            with self.subTest(kept_count=kept_count):
+                row = "{:02d}.11.2026\tJedzenie\tEssential\t14,70\tShop\n".format(day)
+                import_normalized_csv(self.database_path, row * 3, "duplicates.csv")
+                group = list_duplicate_groups(self.database_path, 2026, 11)[0]
+                member_ids = [item.id for item in group.transactions]
+                resolve_duplicate_group(
+                    self.database_path,
+                    group.fingerprint,
+                    member_ids,
+                    member_ids[:kept_count],
+                    remove_confirmed=True,
+                )
+                remaining = [
+                    item
+                    for item in list_transactions(self.database_path, 2026, 11)
+                    if item.id in member_ids
+                ]
+                self.assertEqual(len(remaining), kept_count)
+                self.assertTrue(all(not item.duplicate_candidate for item in remaining))
+                self.assertEqual(
+                    list_duplicate_groups(self.database_path, 2026, 11), []
+                )
+
+    def test_duplicate_group_rejects_unconfirmed_invalid_and_stale_decisions(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "first.csv")
+        members = [item.id for item in list_transactions(self.database_path, 2026)]
+        fingerprint = list_duplicate_groups(self.database_path, 2026)[0].fingerprint
+
+        with self.assertRaisesRegex(ValueError, "Confirm removal"):
+            resolve_duplicate_group(self.database_path, fingerprint, members, [], False)
+        with self.assertRaisesRegex(ValueError, "Invalid duplicate"):
+            resolve_duplicate_group(
+                self.database_path, fingerprint, members, [9999], True
+            )
+        with self.assertRaisesRegex(ValueError, "Invalid duplicate"):
+            resolve_duplicate_group(
+                self.database_path, fingerprint, [9223372036854775808], [], True
+            )
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_duplicate_group(self.database_path, "wrong", members, [], True)
+        import_normalized_csv(self.database_path, row, "second.csv")
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_duplicate_group(self.database_path, fingerprint, members, [], True)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 3)
 
     def test_rejects_invalid_input_without_partially_importing_rows(self):
         with self.assertRaisesRegex(ValueError, "Invalid date"):

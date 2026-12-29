@@ -482,6 +482,59 @@
             <button type="submit">Add transaction</button>
           </form>
         </details>
+        <p class="sr-only" id="duplicate-review-status" role="status" aria-live="polite"></p>
+        <div id="duplicate-review-area">
+          {% if duplicate_groups %}
+            <div class="duplicate-review-notice">
+              <span><strong>Warning:</strong> {{ duplicate_candidate_count }} possible duplicate transaction{% if duplicate_candidate_count != 1 %}s{% endif %}</span>
+              <button class="secondary-button" id="open-duplicate-dialog" type="button">Review duplicates</button>
+            </div>
+            <dialog class="panel duplicate-dialog" id="duplicate-dialog" aria-labelledby="duplicate-dialog-title">
+              <div class="section-heading">
+                <h2 id="duplicate-dialog-title">Review possible duplicates</h2>
+                <button class="secondary-button" id="close-duplicate-dialog" type="button">Close</button>
+              </div>
+              <p class="subtle">Compare each group and select the transactions to keep. Unselected transactions will be removed after confirmation. They remain in totals until removed.</p>
+              <p class="subtle">Use Previous or Next to leave a group for later.</p>
+              <div class="duplicate-group-navigation" aria-label="Duplicate group navigation">
+                <button class="secondary-button" type="button" data-duplicate-navigation="-1" disabled>Previous</button>
+                <span class="duplicate-group-position" aria-live="polite">Group 1 of {{ duplicate_groups|length }}</span>
+                <button class="secondary-button" type="button" data-duplicate-navigation="1" {% if duplicate_groups|length == 1 %}disabled{% endif %}>Next</button>
+              </div>
+              {% for group in duplicate_groups %}
+                <form class="duplicate-group-form" method="post" action="{{ url_for('review_duplicate_group') }}" {% if not loop.first %}hidden{% endif %}>
+                  <input type="hidden" name="year" value="{{ year }}">
+                  {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                  <input type="hidden" name="page" value="{{ transaction_page }}">
+                  <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                  <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
+                  <fieldset>
+                    <legend>Duplicate group {{ loop.index }}</legend>
+                    <div class="duplicate-comparison">
+                      {% for item in group.transactions %}
+                        <div class="duplicate-card">
+                          <input type="hidden" name="member_id" value="{{ item.id }}">
+                          <label><input type="checkbox" name="keep_id" value="{{ item.id }}" checked> Keep transaction #{{ item.id }}</label>
+                          <dl>
+                            <dt>Date</dt><dd>{{ item.transaction_date[8:10] }}.{{ item.transaction_date[5:7] }}.{{ item.transaction_date[:4] }}</dd>
+                            <dt>Category</dt><dd>{{ item.category }}</dd>
+                            <dt>Priority</dt><dd>{{ item.priority }}</dd>
+                            <dt>Spent</dt><dd>{{ format_minor(item.amount_minor) }}</dd>
+                            <dt>Description</dt><dd>{{ item.description }}</dd>
+                            <dt>Source</dt><dd>{{ item.source_file }}</dd>
+                            <dt>Added</dt><dd>{{ item.imported_at }} UTC</dd>
+                          </dl>
+                        </div>
+                      {% endfor %}
+                    </div>
+                  </fieldset>
+                  <button type="submit">Save decision</button>
+                  <span class="review-error" role="alert" hidden></span>
+                </form>
+              {% endfor %}
+            </dialog>
+          {% endif %}
+        </div>
         <p class="transaction-page-error" role="alert" hidden></p>
         <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
         <div id="transaction-pages">
@@ -524,27 +577,6 @@
                     <td class="transaction-review">
                       {% if transaction.duplicate_candidate %}
                         <span class="badge duplicate">Possible duplicate</span>
-                        <div class="duplicate-review-actions">
-                          <form class="duplicate-review-form" method="post" action="{{ url_for('review_duplicate', transaction_id=transaction.id) }}">
-                            <input type="hidden" name="action" value="keep">
-                            <input type="hidden" name="year" value="{{ year }}">
-                            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
-                            <input type="hidden" name="page" value="{{ transaction_page }}">
-                            <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
-                            <button class="secondary-button" type="submit">Keep</button>
-                            <span class="review-error" role="status" hidden></span>
-                          </form>
-                          <form class="duplicate-review-form" method="post" action="{{ url_for('review_duplicate', transaction_id=transaction.id) }}" onsubmit="return window.confirm('Remove this transaction permanently?');">
-                            <input type="hidden" name="action" value="remove">
-                            <input type="hidden" name="remove_confirmed" value="yes">
-                            <input type="hidden" name="year" value="{{ year }}">
-                            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
-                            <input type="hidden" name="page" value="{{ transaction_page }}">
-                            <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
-                            <button class="danger-button" type="submit">Remove</button>
-                            <span class="review-error" role="status" hidden></span>
-                          </form>
-                        </div>
                       {% else %}
                         <span class="subtle">—</span>
                       {% endif %}

@@ -25,9 +25,11 @@ from dashboard.finance import (
 )
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
+    DuplicateReviewConflict,
     add_manual_transaction,
     clear_imported_data,
     count_imported_transactions,
+    list_duplicate_groups,
     list_pending_ambiguous,
     list_transaction_years,
     list_review_categories,
@@ -37,6 +39,7 @@ from dashboard.store import (
     resolve_ambiguous,
     resolve_ambiguous_bulk,
     resolve_duplicate_candidate,
+    resolve_duplicate_group,
 )
 
 MONTH_NAMES = (
@@ -521,6 +524,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             transaction_start=transaction_start,
             transaction_end=transaction_end,
             transaction_default_date=transaction_default_date,
+            duplicate_groups=list_duplicate_groups(database_path, year, month),
             imported_transaction_count=count_imported_transactions(database_path, year),
             year_income=sum(
                 details.summary.budget_minor + details.summary.mortgage_minor
@@ -734,6 +738,35 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             flash("Possible duplicate kept as a separate transaction.", "success")
         elif not is_async_review:
             flash("Possible duplicate transaction removed.", "success")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/duplicates/review")
+    def review_duplicate_group():
+        is_async_review = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        try:
+            try:
+                member_ids = [int(value) for value in request.form.getlist("member_id")]
+                keep_ids = [int(value) for value in request.form.getlist("keep_id")]
+            except ValueError as error:
+                raise ValueError("Invalid duplicate transaction selection.") from error
+            resolve_duplicate_group(
+                app.config["DATABASE_PATH"],
+                request.form.get("fingerprint", ""),
+                member_ids,
+                keep_ids,
+                request.form.get("remove_confirmed") == "yes",
+            )
+        except ValueError as error:
+            if is_async_review:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+
+        if is_async_review:
+            return jsonify(status="reviewed")
+        flash("Duplicate group reviewed.", "success")
         return redirect(_dashboard_url(request.form))
 
     @app.post("/budget/defaults")

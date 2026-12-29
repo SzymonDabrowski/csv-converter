@@ -146,31 +146,8 @@ button:hover {
   background: #872923;
 }
 
-.duplicate-review-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.4rem;
-}
-
-.duplicate-review-actions form {
-  margin: 0;
-}
-
-.duplicate-review-actions button {
-  min-height: 1.9rem;
-  padding: 0.3rem 0.5rem;
-  font-size: var(--font-size-small);
-}
-
 .transaction-review {
   min-width: 8rem;
-}
-
-.duplicate-kept-message {
-  color: #1e6b49;
-  font-size: var(--font-size-small);
-  font-weight: 600;
 }
 
 main {
@@ -357,7 +334,8 @@ h3 {
   padding: 1.15rem;
 }
 
-.import-dialog {
+.import-dialog,
+.duplicate-dialog {
   width: min(42rem, calc(100% - 2rem));
   max-height: calc(100vh - 2rem);
   margin: auto;
@@ -365,8 +343,90 @@ h3 {
   padding: 1.25rem;
 }
 
-.import-dialog::backdrop {
+.import-dialog::backdrop,
+.duplicate-dialog::backdrop {
   background: rgb(18 32 24 / 58%);
+}
+
+.duplicate-dialog {
+  width: min(70rem, calc(100% - 2rem));
+}
+
+.duplicate-review-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e8c77d;
+  border-radius: 0.45rem;
+  background: #fff1d6;
+  color: #805309;
+}
+
+.duplicate-group-form {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #dfe7e1;
+}
+
+.duplicate-group-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.duplicate-group-form fieldset {
+  min-width: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.duplicate-group-form legend {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.duplicate-comparison {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: 0.75rem;
+  overflow-x: auto;
+}
+
+.duplicate-card {
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid #dfe7e1;
+  border-radius: 0.45rem;
+}
+
+.duplicate-card label {
+  display: flex;
+  align-items: center;
+}
+
+.duplicate-card input {
+  min-height: auto;
+}
+
+.duplicate-card dl {
+  margin: 0.75rem 0 0;
+  font-size: var(--font-size-body);
+}
+
+.duplicate-card dt {
+  color: #52635a;
+  font-weight: 600;
+}
+
+.duplicate-card dd {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .section-heading {

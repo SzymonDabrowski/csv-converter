@@ -382,40 +382,15 @@ async function finishReviewRow(form, message, scrollPosition) {
   }
 }
 
-function showKeptDuplicate(form) {
-  const count = document.querySelector("#duplicate-candidate-count");
-  if (count) {
-    const remaining = Math.max(0, Number(count.dataset.count) - 1);
-    count.dataset.count = remaining;
-    count.textContent = `${remaining} duplicate ${
-      remaining === 1 ? "candidate remains" : "candidates remain"
-    } visible`;
-  }
-  const reviewCell = form.closest(".transaction-review");
-  const status = document.createElement("span");
-  status.className = "duplicate-kept-message";
-  status.setAttribute("role", "status");
-  status.setAttribute("aria-live", "polite");
-  status.textContent = "Possible duplicate kept as a separate transaction.";
-  reviewCell.replaceChildren(status);
-
-  window.setTimeout(() => {
-    if (!reviewCell.isConnected) {
-      return;
-    }
-    const marker = document.createElement("span");
-    marker.className = "subtle";
-    marker.textContent = "—";
-    reviewCell.replaceChildren(marker);
-  }, 1800);
-}
-
 function updateDashboardSections(refreshedDocument, selectors) {
   selectors.forEach((selector) => {
     const currentSection = document.querySelector(selector);
     const refreshedSection = refreshedDocument.querySelector(selector);
     if (currentSection && refreshedSection) {
-      if (selector === "#transactions" && paginationController) {
+      if (
+        (selector === "#transactions" || selector === "#transaction-pages") &&
+        paginationController
+      ) {
         paginationController.abort();
       }
       currentSection.replaceWith(refreshedSection);
@@ -558,6 +533,120 @@ function updateClassifiedDashboard(refreshedDocument) {
     "#flash-messages",
   ]);
 }
+
+function showDuplicateGroup(dialog, index) {
+  const groups = Array.from(dialog.querySelectorAll(".duplicate-group-form"));
+  const selected = Math.max(0, Math.min(index, groups.length - 1));
+  groups.forEach((group, groupIndex) => {
+    group.hidden = groupIndex !== selected;
+  });
+  dialog.querySelector(".duplicate-group-position").textContent =
+    `Group ${selected + 1} of ${groups.length}`;
+  dialog.querySelector("[data-duplicate-navigation='-1']").disabled = selected === 0;
+  dialog.querySelector("[data-duplicate-navigation='1']").disabled =
+    selected === groups.length - 1;
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("#open-duplicate-dialog")) {
+    document.querySelector("#duplicate-dialog").showModal();
+  } else if (event.target.closest("#close-duplicate-dialog")) {
+    document.querySelector("#duplicate-dialog").close();
+  } else {
+    const navigation = event.target.closest("[data-duplicate-navigation]");
+    if (navigation) {
+      const dialog = navigation.closest("dialog");
+      const groups = Array.from(dialog.querySelectorAll(".duplicate-group-form"));
+      const current = groups.findIndex((group) => !group.hidden);
+      showDuplicateGroup(dialog, current + Number(navigation.dataset.duplicateNavigation));
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".duplicate-group-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const data = new FormData(form);
+  const removedCount = data.getAll("member_id").length - data.getAll("keep_id").length;
+  if (removedCount) {
+    if (!window.confirm(`Permanently remove ${removedCount} transaction(s)?`)) {
+      return;
+    }
+    data.set("remove_confirmed", "yes");
+  }
+
+  const dialog = form.closest("dialog");
+  const feedback = form.querySelector(".review-error");
+  const choices = new Map(
+    Array.from(dialog.querySelectorAll("input[name='keep_id']")).map(
+      (input) => [input.value, input.checked],
+    ),
+  );
+  const groupIndex = Array.from(dialog.querySelectorAll(".duplicate-group-form"))
+    .indexOf(form);
+  const controls = Array.from(dialog.querySelectorAll(".duplicate-group-form button, .duplicate-group-form input[type='checkbox']"));
+  controls.forEach((control) => { control.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not review this group.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (
+      !refreshedDocument.querySelector("#duplicate-review-area") ||
+      !refreshedDocument.querySelector("#transaction-pages")
+    ) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    dialog.close();
+    updateDashboardSections(refreshedDocument, [
+      "#financial-summary",
+      "#monthly-spending",
+      "#spending-breakdown",
+      "#cumulative-savings",
+      "#transactions .section-heading",
+      "#duplicate-review-area",
+      "#transaction-pages",
+    ]);
+    document.querySelector("#duplicate-review-status").textContent =
+      "Duplicate group reviewed.";
+    const refreshedDialog = document.querySelector("#duplicate-dialog");
+    if (refreshedDialog) {
+      refreshedDialog.querySelectorAll("input[name='keep_id']").forEach((input) => {
+        if (choices.has(input.value)) {
+          input.checked = choices.get(input.value);
+        }
+      });
+      showDuplicateGroup(refreshedDialog, groupIndex);
+      refreshedDialog.showModal();
+    }
+  } catch (error) {
+    feedback.textContent = saved
+      ? "Decision saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!saved) {
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+});
 
 function dashboardError(refreshedDocument, fallback) {
   const message = refreshedDocument.querySelector(
@@ -853,7 +942,7 @@ document.addEventListener("click", async (event) => {
 
 document.addEventListener("submit", async (event) => {
   const form = event.target.closest(
-    "form.ignore-form, form.classify-form, form.duplicate-review-form",
+    "form.ignore-form, form.classify-form",
   );
   if (!form || event.defaultPrevented) {
     return;
@@ -861,20 +950,13 @@ document.addEventListener("submit", async (event) => {
 
   event.preventDefault();
   const isIgnore = form.classList.contains("ignore-form");
-  const isClassify = form.classList.contains("classify-form");
-  const isDuplicateReview = form.classList.contains("duplicate-review-form");
-  const action = new FormData(form).get("action");
   const button =
     event.submitter || form.querySelector('button[type="submit"]');
   const feedback = form.querySelector(".review-error");
   const scrollPosition = window.scrollY;
   const completionMessage = isIgnore
     ? "Ambiguous transaction marked ignored."
-    : isClassify
-      ? "Ambiguous transaction classified and added."
-      : action === "keep"
-        ? "Possible duplicate kept as a separate transaction."
-        : "Possible duplicate transaction removed.";
+    : "Ambiguous transaction classified and added.";
   button.disabled = true;
   if (feedback) {
     feedback.hidden = true;
@@ -887,16 +969,12 @@ document.addEventListener("submit", async (event) => {
       headers: { "X-Requested-With": "XMLHttpRequest" },
     });
 
-    if (isIgnore || (isDuplicateReview && action === "keep")) {
+    if (isIgnore) {
       const result = await response.json();
       if (!response.ok) {
         throw new Error(result.error || "Could not update this transaction.");
       }
-      if (isIgnore) {
-        await finishReviewRow(form, completionMessage, scrollPosition);
-      } else {
-        showKeptDuplicate(form);
-      }
+      await finishReviewRow(form, completionMessage, scrollPosition);
       return;
     }
 
@@ -918,28 +996,9 @@ document.addEventListener("submit", async (event) => {
       );
     }
 
-    if (isClassify) {
-      const rowRemoval = finishReviewRow(form, completionMessage, scrollPosition);
-      updateClassifiedDashboard(refreshedDocument);
-      await rowRemoval;
-      return;
-    }
-
-    const rowRemoval = collapseRow(
-      form.closest("tr"),
-      completionMessage,
-      scrollPosition,
-    );
-    updateDashboardSections(refreshedDocument, [
-      "#financial-summary",
-      "#monthly-spending",
-      "#spending-breakdown",
-      "#cumulative-savings",
-      "#flash-messages",
-    ]);
+    const rowRemoval = finishReviewRow(form, completionMessage, scrollPosition);
+    updateClassifiedDashboard(refreshedDocument);
     await rowRemoval;
-    updateDashboardSections(refreshedDocument, ["#transactions"]);
-    requestAnimationFrame(() => window.scrollTo(0, scrollPosition));
   } catch (error) {
     if (feedback) {
       feedback.textContent = error.message;
