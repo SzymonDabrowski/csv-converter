@@ -135,6 +135,33 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"forecast-line", response.data)
         self.assertIn(b"Forecast", response.data)
 
+    def test_monthly_spending_chart_includes_priority_breakdown(self):
+        import_normalized_csv(
+            self.database_path,
+            "02.02.2026\tJedzenie\tEssential\t10,00\tGroceries\n"
+            "02.02.2026\tAGD\tNice to have\t5,00\tAppliance\n"
+            "02.02.2026\tTransport\tHave to have\t-2,00\tRefund\n",
+            "priority-chart.csv",
+        )
+
+        response = self.client.get("/?year=2026")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'id="monthly-priority-highlight"', response.data)
+        self.assertIn(b'<option value="">Total spending</option>', response.data)
+        self.assertIn(b'<option value="all">All priorities</option>', response.data)
+        self.assertIn(b'<option value="Essential">Essential</option>', response.data)
+        self.assertIn(b'data-priority="Essential"', response.data)
+        self.assertIn(b'data-amount="10,00 z\xc5\x82"', response.data)
+        self.assertIn(b'data-stack-height="', response.data)
+        self.assertIn(b'data-priority="Have to have"', response.data)
+        self.assertIn(b'data-amount="-2,00 z\xc5\x82"', response.data)
+        self.assertIn(b'class="chart-legend year-chart-legend"', response.data)
+        self.assertIn(
+            b'class="chart-legend year-chart-legend" aria-label="Spending priorities" hidden',
+            response.data,
+        )
+
     def test_import_route_keeps_duplicate_rows_visible_in_dashboard(self):
         with patch(
             "dashboard.web.import_original_files",

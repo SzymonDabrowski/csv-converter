@@ -355,8 +355,31 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         summary_budget = summary_salary_one + summary_salary_two - summary_mortgage
 
         chart_maximum = max(
-            (details.summary.spending_minor for details in year_details), default=0
+            [0]
+            + [details.summary.spending_minor for details in year_details]
+            + [
+                amount
+                for details in year_details
+                for amount in details.spending_by_priority.values()
+                if amount > 0
+            ]
         )
+        chart_priority_colors = ("#2f9466", "#4385bc", "#d4a72c", "#b7463c")
+        chart_priority_legend = [
+            {
+                "name": priority,
+                "color": chart_priority_colors[index % len(chart_priority_colors)],
+            }
+            for index, priority in enumerate(spending_matrix.priorities)
+        ]
+        chart_positive_maximum = max(
+            [
+                sum(max(0, amount) for amount in details.spending_by_priority.values())
+                for details in year_details
+            ]
+            + [0]
+        )
+        chart_stacked_height = 138
         chart = [
             {
                 "month": MONTH_NAMES[details.summary.month - 1][:3],
@@ -366,7 +389,50 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                     if chart_maximum > 0
                     else 2
                 ),
+                "positive_height": (
+                    max(
+                        2,
+                        sum(
+                            max(0, amount)
+                            for amount in details.spending_by_priority.values()
+                        )
+                        * chart_stacked_height
+                        // chart_positive_maximum,
+                    )
+                    if chart_positive_maximum > 0
+                    else 2
+                ),
                 "forecast": details.summary.is_forecast,
+                "priorities": [
+                    {
+                        "name": priority,
+                        "amount": details.spending_by_priority.get(priority, 0),
+                        "stack_height": (
+                            max(
+                                1,
+                                details.spending_by_priority.get(priority, 0)
+                                * chart_stacked_height
+                                // chart_positive_maximum,
+                            )
+                            if chart_positive_maximum > 0
+                            and details.spending_by_priority.get(priority, 0) > 0
+                            else 0
+                        ),
+                        "height": (
+                            max(
+                                2,
+                                details.spending_by_priority[priority]
+                                * 150
+                                // chart_maximum,
+                            )
+                            if chart_maximum > 0
+                            and details.spending_by_priority.get(priority, 0) > 0
+                            else 0
+                        ),
+                        "color": chart_priority_legend[index]["color"],
+                    }
+                    for index, priority in enumerate(spending_matrix.priorities)
+                ],
             }
             for details in year_details
         ]
@@ -398,6 +464,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             year_details=year_details,
             year_spending=selected_spending,
             year_balance=selected_balance,
+            chart_priorities=spending_matrix.priorities,
+            chart_priority_legend=chart_priority_legend,
             is_forecast=selected_forecast,
             selected_budget=selected_budget,
             selected_title=selected_title,

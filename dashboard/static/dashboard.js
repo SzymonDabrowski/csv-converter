@@ -17,6 +17,102 @@ if (importDialog) {
   });
 }
 
+const monthlyPriorityHighlight = document.querySelector(
+  "#monthly-priority-highlight",
+);
+if (monthlyPriorityHighlight) {
+  const monthlyChart = document.querySelector(".year-chart");
+  const priorityLegend = document.querySelector(".year-chart-legend");
+  monthlyPriorityHighlight.addEventListener("change", () => {
+    const selectedPriority = monthlyPriorityHighlight.value;
+    const showAllPriorities = selectedPriority === "all";
+    priorityLegend.hidden = !selectedPriority;
+    monthlyChart.classList.toggle("is-priority-stacked", showAllPriorities);
+    monthlyChart.classList.toggle(
+      "is-priority-highlighted",
+      Boolean(selectedPriority) && !showAllPriorities,
+    );
+    monthlyChart.querySelectorAll(".chart-column").forEach((column) => {
+      const segments = Array.from(
+        column.querySelectorAll(".chart-priority-highlight"),
+      );
+      const bar = column.querySelector(".chart-bar");
+      segments.forEach((segment) => {
+        segment.classList.remove("is-active", "is-negative", "is-stack-top");
+        segment.style.height = "";
+        segment.style.backgroundColor = "";
+        segment.style.bottom = "";
+        segment.style.top = "";
+      });
+
+      if (!selectedPriority) {
+        bar.style.height = `${column.dataset.totalHeight}px`;
+        column.title = `${column.dataset.month}: ${column.dataset.total}`;
+        column.setAttribute("aria-label", column.title);
+        return;
+      }
+
+      if (showAllPriorities) {
+        bar.style.height = `${
+          column.classList.contains("forecast-column")
+            ? column.dataset.totalHeight
+            : column.dataset.positiveHeight
+        }px`;
+        let positiveOffset = 0;
+        let negativeOffset = 0;
+        const positiveSegments = segments.filter(
+          (segment) => Number(segment.dataset.value) > 0,
+        );
+        segments.forEach((segment) => {
+          const value = Number(segment.dataset.value);
+          if (value > 0) {
+            const height = Number(segment.dataset.stackHeight);
+            segment.classList.add("is-active");
+            if (segment === positiveSegments[positiveSegments.length - 1]) {
+              segment.classList.add("is-stack-top");
+            }
+            segment.style.height = `${height}px`;
+            segment.style.bottom = `${positiveOffset}px`;
+            segment.style.backgroundColor = segment.dataset.color;
+            positiveOffset += height;
+          } else if (value < 0) {
+            segment.classList.add("is-active", "is-negative");
+            segment.style.height = "5px";
+            segment.style.top = `calc(100% + ${negativeOffset}px)`;
+            segment.style.backgroundColor = segment.dataset.color;
+            negativeOffset += 5;
+          }
+        });
+        column.title = `${column.dataset.month}: ${column.dataset.total}; ${segments
+          .map(
+            (segment) =>
+              `${segment.dataset.priority}: ${segment.dataset.amount}`,
+          )
+          .join("; ")}`;
+        column.setAttribute("aria-label", column.title);
+        return;
+      }
+
+      bar.style.height = `${column.dataset.totalHeight}px`;
+      const highlight = segments.find(
+        (segment) => segment.dataset.priority === selectedPriority,
+      );
+      if (highlight && Number(highlight.dataset.value) !== 0) {
+        highlight.classList.add("is-active");
+        highlight.style.height = `${highlight.dataset.height}px`;
+        highlight.style.backgroundColor = highlight.dataset.color;
+        if (Number(highlight.dataset.value) < 0) {
+          highlight.classList.add("is-negative");
+        }
+      }
+      column.title = `${column.dataset.month}: ${column.dataset.total}; ${selectedPriority}: ${
+        highlight ? highlight.dataset.amount : "0,00 zł"
+      }`;
+      column.setAttribute("aria-label", column.title);
+    });
+  });
+}
+
 const spendingChartPanel = document.querySelector(".priority-chart-panel");
 if (spendingChartPanel) {
   const chartDetail = spendingChartPanel.querySelector(".chart-hover-detail");

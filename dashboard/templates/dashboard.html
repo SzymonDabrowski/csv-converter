@@ -235,17 +235,48 @@
             <p class="eyebrow">{{ year }}</p>
             <h2>Monthly spending</h2>
           </div>
-          <span class="subtle">Forecast bars are outlined</span>
+          <div class="year-chart-controls">
+            <label for="monthly-priority-highlight">Chart view</label>
+            <select id="monthly-priority-highlight">
+              <option value="">Total spending</option>
+              <option value="all">All priorities</option>
+              {% for priority in chart_priorities %}
+                <option value="{{ priority }}">{{ priority }}</option>
+              {% endfor %}
+            </select>
+            <span class="subtle">Forecast bars are outlined</span>
+          </div>
         </div>
         <div class="year-chart" role="img" aria-label="Monthly spending chart for {{ year }}">
           {% for point in chart %}
             <a class="chart-column {% if point.forecast %}forecast-column{% endif %}"
                href="{{ url_for('index', year=year, month=loop.index) }}"
+               data-month="{{ month_names[loop.index0] }}"
+               data-total="{{ format_minor(point.value) }}"
+               data-total-height="{{ point.height }}"
+               data-positive-height="{{ point.positive_height }}"
+               aria-label="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}"
                title="{{ month_names[loop.index0] }}: {{ format_minor(point.value) }}">
               <span class="chart-value">{{ format_minor(point.value) }}</span>
-              <span class="chart-bar" style="height: {{ point.height }}px"></span>
+              <span class="chart-bar" style="height: {{ point.height }}px">
+                {% for priority in point.priorities %}
+                  <span class="chart-priority-highlight"
+                        data-priority="{{ priority.name }}"
+                        data-amount="{{ format_minor(priority.amount) }}"
+                        data-value="{{ priority.amount }}"
+                        data-stack-height="{{ priority.stack_height }}"
+                        data-height="{{ priority.height }}"
+                        data-color="{{ priority.color }}"
+                        aria-hidden="true"></span>
+                {% endfor %}
+              </span>
               <span class="chart-label">{{ point.month }}</span>
             </a>
+          {% endfor %}
+        </div>
+        <div class="chart-legend year-chart-legend" aria-label="Spending priorities" hidden>
+          {% for priority in chart_priority_legend %}
+            <span><i style="background: {{ priority.color }}"></i>{{ priority.name }}</span>
           {% endfor %}
         </div>
       </section>
