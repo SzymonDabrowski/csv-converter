@@ -1187,6 +1187,10 @@ th {
   border-top: 1px solid #edf1ed;
 }
 
+.settings-form + .empty-state {
+  margin-top: 1rem;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
