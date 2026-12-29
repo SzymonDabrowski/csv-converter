@@ -35,6 +35,14 @@ class YearSettings(NamedTuple):
     forecast_minor: int
 
 
+class MonthlyOverrides(NamedTuple):
+    month: int
+    salary_one_minor: Optional[int]
+    salary_two_minor: Optional[int]
+    mortgage_minor: Optional[int]
+    forecast_minor: Optional[int]
+
+
 class SpendingMatrixRow(NamedTuple):
     category: str
     amounts_by_priority: Dict[str, int]
@@ -240,12 +248,30 @@ def save_monthly_overrides(
     mortgage_minor: Optional[int],
     forecast_minor: Optional[int],
 ) -> None:
-    if month < 1 or month > 12:
+    save_year_monthly_overrides(
+        database_path,
+        year,
+        [
+            MonthlyOverrides(
+                month,
+                salary_one_minor,
+                salary_two_minor,
+                mortgage_minor,
+                forecast_minor,
+            )
+        ],
+    )
+
+
+def save_year_monthly_overrides(
+    database_path: str, year: int, overrides: Sequence[MonthlyOverrides]
+) -> None:
+    if any(item.month < 1 or item.month > 12 for item in overrides):
         raise ValueError("Month must be between 1 and 12.")
     connection = connect(database_path)
     try:
         with connection:
-            connection.execute(
+            connection.executemany(
                 """
                 INSERT INTO monthly_budgets (
                     year, month, salary_one_minor, salary_two_minor,
@@ -257,14 +283,36 @@ def save_monthly_overrides(
                     mortgage_minor = excluded.mortgage_minor,
                     forecast_minor = excluded.forecast_minor
                 """,
-                (
-                    year,
-                    month,
-                    salary_one_minor,
-                    salary_two_minor,
-                    mortgage_minor,
-                    forecast_minor,
-                ),
+                [(year,) + tuple(item) for item in overrides],
+            )
+    finally:
+        connection.close()
+
+
+def save_monthly_income_overrides(
+    database_path: str,
+    year: int,
+    month: int,
+    salary_one_minor: Optional[int],
+    salary_two_minor: Optional[int],
+    mortgage_minor: Optional[int],
+) -> None:
+    if month < 1 or month > 12:
+        raise ValueError("Month must be between 1 and 12.")
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO monthly_budgets (
+                    year, month, salary_one_minor, salary_two_minor, mortgage_minor
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(year, month) DO UPDATE SET
+                    salary_one_minor = excluded.salary_one_minor,
+                    salary_two_minor = excluded.salary_two_minor,
+                    mortgage_minor = excluded.mortgage_minor
+                """,
+                (year, month, salary_one_minor, salary_two_minor, mortgage_minor),
             )
     finally:
         connection.close()

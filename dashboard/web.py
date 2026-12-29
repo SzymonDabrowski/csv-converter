@@ -18,12 +18,15 @@ from flask import (
 from werkzeug.datastructures import MultiDict
 
 from dashboard.finance import (
+    MonthlyOverrides,
     build_spending_matrix,
     calculate_year,
     get_effective_budget,
     get_year_settings,
     save_budget_defaults,
+    save_monthly_income_overrides,
     save_monthly_overrides,
+    save_year_monthly_overrides,
     save_year_settings,
 )
 from dashboard.importer import OriginalImportError, import_original_files
@@ -117,9 +120,14 @@ def _parse_optional_amount(form: Dict[str, str], field: str) -> Optional[int]:
     value = form.get(field, "").strip()
     if not value:
         return None
-    amount = parse_amount(value)
+    try:
+        amount = parse_amount(value)
+    except (InvalidOperation, OverflowError) as error:
+        raise ValueError("Monthly override amount is too large.") from error
     if amount < 0:
         raise ValueError("Monthly overrides cannot be negative.")
+    if amount > 9223372036854775807:
+        raise ValueError("Monthly override amount is too large.")
     return amount
 
 
@@ -353,7 +361,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
         connection_defaults = _get_shared_defaults(database_path)
         year_settings = get_year_settings(database_path, year)
-        override_values = _get_month_overrides(database_path, year, month)
+        year_overrides = _get_year_month_overrides(database_path, year)
+        override_values = year_overrides[month] if month else None
         spending_matrix = build_spending_matrix(transactions)
         chart_categories = list_review_categories(database_path)
         matrix_rows = {row.category: row for row in spending_matrix.rows}
@@ -677,6 +686,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             defaults=connection_defaults,
             year_settings=year_settings,
             overrides=override_values,
+            year_overrides=year_overrides,
         )
 
     @app.post("/import")
@@ -989,6 +999,54 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             flash(str(error), "error")
         return redirect(_dashboard_url(request.form))
 
+    @app.post("/budget/month/income")
+    def update_month_income():
+        try:
+            year = _parse_year(request.form.get("year", ""))
+            month = _parse_month(request.form.get("month", ""))
+            if any(
+                len(request.form.getlist(name)) != 1
+                for name in ("salary_one", "salary_two", "mortgage")
+            ):
+                raise ValueError("All income and mortgage fields must be provided.")
+            save_monthly_income_overrides(
+                app.config["DATABASE_PATH"],
+                year,
+                month,
+                _parse_optional_amount(request.form, "salary_one"),
+                _parse_optional_amount(request.form, "salary_two"),
+                _parse_optional_amount(request.form, "mortgage"),
+            )
+            flash("Monthly income and mortgage saved.", "success")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/budget/months")
+    def update_year_month_overrides():
+        try:
+            year = _parse_year(request.form.get("year", ""))
+            fields = ("salary_one", "salary_two", "mortgage", "forecast")
+            overrides = []
+            for month in range(1, 13):
+                names = ["{}_{}".format(field, month) for field in fields]
+                if any(len(request.form.getlist(name)) != 1 for name in names):
+                    raise ValueError("All monthly override fields must be provided.")
+                overrides.append(
+                    MonthlyOverrides(
+                        month,
+                        _parse_optional_amount(request.form, names[0]),
+                        _parse_optional_amount(request.form, names[1]),
+                        _parse_optional_amount(request.form, names[2]),
+                        _parse_optional_amount(request.form, names[3]),
+                    )
+                )
+            save_year_monthly_overrides(app.config["DATABASE_PATH"], year, overrides)
+            flash("Monthly overrides saved.", "success")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
+
     @app.errorhandler(413)
     def file_too_large(_error):
         flash("The file is larger than the 10 MB import limit.", "error")
@@ -1013,36 +1071,41 @@ def _get_shared_defaults(database_path: str) -> Dict[str, int]:
         connection.close()
 
 
-def _get_month_overrides(
-    database_path: str, year: int, month: Optional[int]
-) -> Dict[str, Optional[int]]:
-    if month is None:
-        return {
+def _get_year_month_overrides(
+    database_path: str, year: int
+) -> Dict[int, Dict[str, Optional[int]]]:
+    overrides: Dict[int, Dict[str, Optional[int]]] = {
+        month: {
             "salary_one_minor": None,
             "salary_two_minor": None,
             "mortgage_minor": None,
             "forecast_minor": None,
         }
+        for month in range(1, 13)
+    }
 
     from dashboard.store import connect
 
     connection = connect(database_path)
     try:
-        row = connection.execute(
+        rows = connection.execute(
             """
-            SELECT salary_one_minor, salary_two_minor, mortgage_minor, forecast_minor
-            FROM monthly_budgets WHERE year = ? AND month = ?
+            SELECT month, salary_one_minor, salary_two_minor, mortgage_minor, forecast_minor
+            FROM monthly_budgets WHERE year = ?
             """,
-            (year, month),
-        ).fetchone()
-        if row is None:
-            return {
-                "salary_one_minor": None,
-                "salary_two_minor": None,
-                "mortgage_minor": None,
-                "forecast_minor": None,
+            (year,),
+        ).fetchall()
+        for row in rows:
+            overrides[row["month"]] = {
+                key: row[key]
+                for key in (
+                    "salary_one_minor",
+                    "salary_two_minor",
+                    "mortgage_minor",
+                    "forecast_minor",
+                )
             }
-        return dict(row)
+        return overrides
     finally:
         connection.close()
 

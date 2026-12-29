@@ -99,7 +99,10 @@ A monthly balance table shows actual and forecast
 values, with forecast months marked separately. Enter two salary defaults and a
 mortgage; month-specific values can override them. The summary labels default
 to Dorotka, Szymon, and Mortgage. Each year has an opening amount and monthly
-spending forecast. The initial forecast is 3,214 PLN per month; future months
+spending forecast. Use the menu beside Import to open settings and edit overrides
+for multiple months at once. In a month view, income and mortgage can also be
+edited from the summary. Blank override fields use the shared or yearly defaults.
+The initial forecast is 3,214 PLN per month; future months
 use the forecast unless you set a monthly override. Monthly balance is income
 minus mortgage minus spending, and the annual total adds each month's balance
 to the year's opening amount. Repeated transactions are imported rather than discarded and are

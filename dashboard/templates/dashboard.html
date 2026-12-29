@@ -6,6 +6,12 @@
     <title>Local Finance Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+    <noscript>
+      <style>
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back { display: none; }
+        #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
+      </style>
+    </noscript>
   </head>
   <body>
     {% macro transaction_query_inputs(exclude_sort=false) %}
@@ -42,6 +48,12 @@
               <path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 12.5v3h13v-3"></path>
             </svg>
             <span>Import</span>
+          </button>
+          <button class="secondary-button nav-import-button" id="open-settings-dialog" type="button">
+            <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+            <span>Menu</span>
           </button>
         </div>
       </form>
@@ -232,6 +244,20 @@
                 <dd>{{ format_minor(summary_budget) }}</dd>
               </div>
             </dl>
+            <details class="income-edit">
+              <summary>Edit income and mortgage</summary>
+              <form class="settings-form" method="post" action="{{ url_for('update_month_income') }}">
+                <input type="hidden" name="year" value="{{ year }}">
+                <input type="hidden" name="month" value="{{ month }}">
+                <p class="subtle">Leave a field blank to use its shared default.</p>
+                <div class="form-grid">
+                  <label>{{ salary_labels[0] }} <input name="salary_one" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(overrides.salary_one_minor) if overrides.salary_one_minor is not none else '' }}"></label>
+                  <label>{{ salary_labels[1] }} <input name="salary_two" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(overrides.salary_two_minor) if overrides.salary_two_minor is not none else '' }}"></label>
+                  <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(overrides.mortgage_minor) if overrides.mortgage_minor is not none else '' }}"></label>
+                </div>
+                <button type="submit">Save</button>
+              </form>
+            </details>
           </section>
         {% endif %}
         <section class="summary-group period-summary" aria-labelledby="period-summary-title">
@@ -719,14 +745,22 @@
         </div>
       </section>
 
-      <section class="panel">
+      <dialog class="panel settings-dialog" id="settings-dialog" aria-labelledby="settings-dialog-title">
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">Planning</p>
-            <h2>Budget and forecasts</h2>
-          </div>
+          <h2 id="settings-dialog-title">Settings</h2>
+          <button class="secondary-button" id="close-settings-dialog" type="button">Close</button>
         </div>
-        <form class="settings-form" method="post" action="{{ url_for('update_defaults') }}">
+        <button class="settings-back" id="settings-back" type="button" aria-label="Back to settings menu" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M10 3 5 8l5 5"></path></svg>
+          Settings
+        </button>
+        <nav class="settings-menu" id="settings-menu" aria-label="Settings sections">
+          <button type="button" data-settings-target="defaults">Shared monthly defaults</button>
+          <button type="button" data-settings-target="year">{{ year }} settings</button>
+          <button type="button" data-settings-target="months">Monthly overrides</button>
+          <button type="button" data-settings-target="recovery">Removed transactions</button>
+        </nav>
+        <form class="settings-form" data-settings-view="defaults" method="post" action="{{ url_for('update_defaults') }}">
           <input type="hidden" name="year" value="{{ year }}">
           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
           <h3>Shared monthly defaults</h3>
@@ -740,7 +774,7 @@
           <button type="submit">Save shared defaults</button>
         </form>
 
-        <form class="settings-form" method="post" action="{{ url_for('update_year_settings') }}">
+        <form class="settings-form" data-settings-view="year" method="post" action="{{ url_for('update_year_settings') }}">
           <input type="hidden" name="year" value="{{ year }}">
           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
           <h3>{{ year }} settings</h3>
@@ -751,24 +785,30 @@
           <button type="submit">Save year settings</button>
         </form>
 
-        {% if month %}
-          <form class="settings-form" method="post" action="{{ url_for('update_month_overrides') }}">
+          <form class="settings-form" data-settings-view="months" method="post" action="{{ url_for('update_year_month_overrides') }}">
             <input type="hidden" name="year" value="{{ year }}">
-            <input type="hidden" name="month" value="{{ month }}">
-            <h3>{{ selected_title }} overrides</h3>
+            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <h3>Monthly overrides for {{ year }}</h3>
             <p class="subtle">Blank fields inherit shared or yearly values. The forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
-            <div class="form-grid">
-              <label>Salary one <input name="salary_one" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(overrides.salary_one_minor) if overrides.salary_one_minor is not none else '' }}"></label>
-              <label>Salary two <input name="salary_two" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(overrides.salary_two_minor) if overrides.salary_two_minor is not none else '' }}"></label>
-              <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(overrides.mortgage_minor) if overrides.mortgage_minor is not none else '' }}"></label>
-              <label>Spending forecast <input name="forecast" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(overrides.forecast_minor) if overrides.forecast_minor is not none else '' }}"></label>
+            <div class="table-wrap">
+              <table class="monthly-overrides-table">
+                <thead><tr><th>Month</th><th>{{ salary_labels[0] }}</th><th>{{ salary_labels[1] }}</th><th>Mortgage</th><th>Forecast</th></tr></thead>
+                <tbody>
+                  {% for number in range(1, 13) %}
+                    {% set item = year_overrides[number] %}
+                    <tr>
+                      <th scope="row">{{ month_names[number - 1] }}</th>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[0] }}" name="salary_one_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(item.salary_one_minor) if item.salary_one_minor is not none else '' }}"></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[1] }}" name="salary_two_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(item.salary_two_minor) if item.salary_two_minor is not none else '' }}"></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} mortgage" name="mortgage_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(item.mortgage_minor) if item.mortgage_minor is not none else '' }}"></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} forecast" name="forecast_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(item.forecast_minor) if item.forecast_minor is not none else '' }}"></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
             </div>
-            <button type="submit">Save month overrides</button>
+            <button type="submit">Save monthly overrides</button>
           </form>
-        {% else %}
-          <p class="empty-state">Open a month to enter monthly overrides or adjust its forecast.</p>
-        {% endif %}
-      </section>
       {% macro recovery_form(group, action, label, item=none) %}
         <form class="recovery-action-form" method="post" action="{{ url_for('review_removed_duplicates', removal_id=group.id) }}">
           <input type="hidden" name="year" value="{{ year }}">
@@ -782,10 +822,9 @@
           <button type="submit" class="{{ 'danger-button' if action == 'delete' else 'secondary-button' }}" {% if item %}aria-label="{{ label }} {{ item.description }} from {{ item.transaction_date }}"{% endif %}>{{ label }}</button>
         </form>
       {% endmacro %}
-      <section class="panel" id="data-recovery">
+      <section class="settings-section" id="data-recovery" data-settings-view="recovery">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Settings</p>
             <h2>Removed transactions</h2>
           </div>
         </div>
@@ -828,6 +867,7 @@
           <p class="empty-state">No removed transactions to recover.</p>
         {% endif %}
       </section>
+      </dialog>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
     </main>
     <div class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden></div>

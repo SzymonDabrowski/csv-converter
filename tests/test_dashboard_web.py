@@ -9,6 +9,7 @@ from dashboard.finance import (
     get_effective_budget,
     get_year_settings,
     save_budget_defaults,
+    save_monthly_overrides,
     save_year_settings,
 )
 from dashboard.store import (
@@ -102,6 +103,38 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Clear imported data", response.data)
         self.assertNotIn("średnio na dzień".encode("utf-8"), response.data.lower())
         self.assertNotIn(b"https://", response.data)
+
+    def test_settings_dialog_contains_budget_and_recovery_for_selected_period(self):
+        for month in (None, 2):
+            with self.subTest(month=month):
+                url = "/?year=2026"
+                if month:
+                    url += "&month={}".format(month)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                navigation = response.data.split(b'class="nav-import-action"', 1)[
+                    1
+                ].split(b"</form>", 1)[0]
+                self.assertIn(b'id="open-import-dialog"', navigation)
+                self.assertIn(b'id="open-settings-dialog"', navigation)
+                dialog = response.data.split(b'id="settings-dialog"', 1)[1].split(
+                    b"</dialog>", 1
+                )[0]
+                self.assertIn(b'data-settings-target="defaults"', dialog)
+                self.assertIn(b'data-settings-target="year"', dialog)
+                self.assertIn(b'data-settings-target="months"', dialog)
+                self.assertIn(b'data-settings-target="recovery"', dialog)
+                self.assertIn(b"Monthly overrides for 2026", dialog)
+                self.assertIn(b'name="salary_one_1"', dialog)
+                self.assertIn(b'name="forecast_12"', dialog)
+                self.assertIn(b'id="data-recovery"', dialog)
+                if month:
+                    self.assertIn(
+                        b'form class="settings-form" method="post" action="/budget/month/income"',
+                        response.data,
+                    )
+                else:
+                    self.assertNotIn(b'action="/budget/month/income"', response.data)
 
     def test_flash_messages_have_a_dismiss_control(self):
         self.client.post(
@@ -1264,6 +1297,76 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(budget.mortgage_minor, 200000)
         self.assertEqual(budget.forecast_minor, 350000)
         self.assertEqual(budget.opening_balance_minor, 100000)
+
+    def test_income_editor_preserves_monthly_forecast(self):
+        save_monthly_overrides(self.database_path, 2026, 2, 10000, 20000, 30000, 40000)
+        response = self.client.post(
+            "/budget/month/income",
+            data={
+                "year": "2026",
+                "month": "2",
+                "salary_one": "150.00",
+                "salary_two": "",
+                "mortgage": "350.00",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Monthly income and mortgage saved.", response.data)
+        budget = get_effective_budget(self.database_path, 2026, 2)
+        self.assertEqual(budget.salary_one_minor, 15000)
+        self.assertEqual(budget.salary_two_minor, 0)
+        self.assertEqual(budget.mortgage_minor, 35000)
+        self.assertEqual(budget.forecast_minor, 40000)
+
+    def test_year_monthly_overrides_save_multiple_months_atomically(self):
+        save_budget_defaults(self.database_path, 10000, 20000, 30000, 40000)
+        save_monthly_overrides(self.database_path, 2026, 2, 11000, None, None, 45000)
+        data = {"year": "2026"}
+        for month in range(1, 13):
+            for name in ("salary_one", "salary_two", "mortgage", "forecast"):
+                data["{}_{}".format(name, month)] = ""
+        data["salary_one_2"] = "120.00"
+        data["forecast_2"] = "500.00"
+        data["mortgage_3"] = "350.00"
+        data["forecast_12"] = "-1"
+        rejected = self.client.post("/budget/months", data=data, follow_redirects=True)
+        self.assertIn(b"Monthly overrides cannot be negative", rejected.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).salary_one_minor, 11000
+        )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 3).mortgage_minor, 30000
+        )
+
+        data["forecast_12"] = "999999999999999999999999999999"
+        oversized = self.client.post("/budget/months", data=data, follow_redirects=True)
+        self.assertIn(b"Monthly override amount is too large.", oversized.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).salary_one_minor, 11000
+        )
+
+        data["forecast_12"] = ""
+        saved = self.client.post("/budget/months", data=data, follow_redirects=True)
+        self.assertIn(b"Monthly overrides saved.", saved.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).salary_one_minor, 12000
+        )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).forecast_minor, 50000
+        )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 3).mortgage_minor, 35000
+        )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 3).salary_one_minor, 10000
+        )
+
+        del data["forecast_12"]
+        missing = self.client.post("/budget/months", data=data, follow_redirects=True)
+        self.assertIn(b"All monthly override fields must be provided.", missing.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).forecast_minor, 50000
+        )
 
     def test_rejects_invalid_month_selection(self):
         response = self.client.get("/?year=2026&month=13")

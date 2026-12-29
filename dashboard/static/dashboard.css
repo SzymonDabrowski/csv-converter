@@ -55,6 +55,7 @@ body {
 .nav-import-action {
   display: flex;
   align-items: center;
+  gap: 0.75rem;
   min-height: 2.45rem;
   padding-left: 0.75rem;
   border-left: 1px solid #cbd7ce;
@@ -66,7 +67,8 @@ body {
   gap: 0.4rem;
 }
 
-.download-icon {
+.download-icon,
+.settings-icon {
   width: 1rem;
   height: 1rem;
   flex: none;
@@ -331,6 +333,7 @@ h3 {
 }
 
 .import-dialog,
+.settings-dialog,
 .duplicate-dialog {
   width: min(42rem, calc(100% - 2rem));
   max-height: calc(100vh - 2rem);
@@ -340,8 +343,102 @@ h3 {
 }
 
 .import-dialog::backdrop,
+.settings-dialog::backdrop,
 .duplicate-dialog::backdrop {
   background: rgb(18 32 24 / 58%);
+}
+
+.settings-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(46rem, 100%);
+  height: 100vh;
+  max-width: 100%;
+  max-height: 100vh;
+  margin: 0;
+  border-radius: 0;
+}
+
+.settings-dialog[open] {
+  animation: settings-slide-in 180ms ease-out;
+}
+
+@keyframes settings-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-dialog[open] { animation: none; }
+}
+
+.settings-menu {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: 0.7rem;
+}
+
+.settings-menu[hidden] {
+  display: none;
+}
+
+.settings-menu button {
+  min-height: 2.2rem;
+  border-color: transparent;
+  background: transparent;
+  color: #52635a;
+  text-align: left;
+}
+
+.settings-menu button:hover {
+  background: #f3f6f3;
+}
+
+.settings-back {
+  min-height: 2rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: #52635a;
+}
+
+.settings-back:hover {
+  background: transparent;
+  color: #173c2c;
+}
+
+.settings-back svg {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: middle;
+}
+
+.monthly-overrides-table {
+  min-width: 640px;
+}
+
+.monthly-overrides-table input {
+  width: 100%;
+  min-width: 105px;
+}
+
+[data-settings-view="months"] > .table-wrap {
+  margin-bottom: 1rem;
+}
+
+.income-edit summary {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #cbd7ce;
+  border-radius: 0.45rem;
+  color: #52635a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.income-edit summary:hover {
+  background: #f3f6f3;
 }
 
 .duplicate-dialog {
@@ -1480,7 +1577,8 @@ th {
   color: #255f8d;
 }
 
-.settings-form {
+.settings-form,
+.settings-section {
   margin-top: 1.2rem;
   padding-top: 1.1rem;
   border-top: 1px solid #edf1ed;

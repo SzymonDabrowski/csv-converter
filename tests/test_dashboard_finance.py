@@ -4,12 +4,14 @@ import unittest
 from datetime import date
 
 from dashboard.finance import (
+    MonthlyOverrides,
     build_spending_matrix,
     calculate_year,
     get_effective_budget,
     get_year_settings,
     save_budget_defaults,
     save_monthly_overrides,
+    save_year_monthly_overrides,
     save_year_settings,
 )
 from dashboard.store import TransactionRow, import_normalized_csv
@@ -58,6 +60,21 @@ class DashboardFinanceTests(unittest.TestCase):
     def test_2026_forecast_default_is_3214_pln(self):
         self.assertEqual(
             get_year_settings(self.database_path, 2026).forecast_minor, 321400
+        )
+
+    def test_batch_monthly_overrides_roll_back_on_database_error(self):
+        save_monthly_overrides(self.database_path, 2026, 1, 10000, None, None, None)
+        with self.assertRaises(OverflowError):
+            save_year_monthly_overrides(
+                self.database_path,
+                2026,
+                [
+                    MonthlyOverrides(1, 20000, None, None, None),
+                    MonthlyOverrides(2, 10**25, None, None, None),
+                ],
+            )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 1).salary_one_minor, 10000
         )
 
     def test_spending_matrix_totals_by_category_and_priority(self):

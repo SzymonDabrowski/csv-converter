@@ -15,18 +15,50 @@ document.addEventListener("click", (event) => {
   }
 });
 
-const importDialog = document.querySelector("#import-dialog");
-if (importDialog) {
+["import", "settings"].forEach((name) => {
+  const dialog = document.querySelector(`#${name}-dialog`);
+  if (!dialog) {
+    return;
+  }
   document
-    .querySelector("#open-import-dialog")
-    .addEventListener("click", () => importDialog.showModal());
+    .querySelector(`#open-${name}-dialog`)
+    .addEventListener("click", () => dialog.showModal());
   document
-    .querySelector("#close-import-dialog")
-    .addEventListener("click", () => importDialog.close());
-  importDialog.addEventListener("click", (event) => {
-    if (event.target === importDialog) {
-      importDialog.close();
+    .querySelector(`#close-${name}-dialog`)
+    .addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
     }
+  });
+});
+
+const settingsDialog = document.querySelector("#settings-dialog");
+if (settingsDialog) {
+  const menu = settingsDialog.querySelector("#settings-menu");
+  const back = settingsDialog.querySelector("#settings-back");
+  function showSettingsView(name) {
+    menu.hidden = Boolean(name);
+    back.hidden = !name;
+    settingsDialog.querySelectorAll("[data-settings-view]").forEach((view) => {
+      view.hidden = view.dataset.settingsView !== name;
+    });
+    settingsDialog.scrollTop = 0;
+  }
+  showSettingsView("");
+  document.querySelector("#open-settings-dialog").addEventListener("click", () => {
+    showSettingsView("");
+  });
+  menu.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-settings-target]");
+    if (button) {
+      showSettingsView(button.dataset.settingsTarget);
+      back.focus();
+    }
+  });
+  back.addEventListener("click", () => {
+    showSettingsView("");
+    menu.querySelector("button").focus();
   });
 }
 
