@@ -34,6 +34,7 @@
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
       <form class="period-picker" method="get" action="{{ url_for('index') }}">
+        <div class="period-control">
           <select name="year">
             {% for option in available_years %}
               <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
@@ -47,7 +48,13 @@
               {% endfor %}
             </optgroup>
           </select>
-        <button type="submit">Show</button>
+          <button type="submit" aria-label="Show selected period" title="Show selected period">
+            <svg class="period-show-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true">
+              <circle cx="6.5" cy="6.5" r="4"></circle>
+              <path d="m9.5 9.5 4 4"></path>
+            </svg>
+          </button>
+        </div>
         <div class="nav-import-action">
           <button class="secondary-button nav-import-button" id="open-import-dialog" type="button">
             <svg class="download-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
