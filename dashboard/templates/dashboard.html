@@ -550,7 +550,7 @@
         {% endif %}
         {% for chart in savings_charts %}
           <div class="balance-chart-wrap {{ 'savings-comparison-only' if chart.compare else 'savings-base-only' }}">
-            <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}{% if chart.compare %} compared with forecast{% endif %}">
+            <svg class="balance-chart" viewBox="0 0 {{ chart.view_width }} 224" role="img" aria-label="Cumulative savings for {{ year }}{% if chart.compare %} compared with forecast{% endif %}">
               {% for tick in chart.scale_ticks %}
                 {% if tick.value != 0 %}<line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
                 <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>

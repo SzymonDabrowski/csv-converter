@@ -578,6 +578,35 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn("January\nProjected: ", page)
         self.assertRegex(page, r'id="savings-comparison-toggle"[^>]* disabled')
 
+    def test_savings_chart_edge_hover_bands_fit_within_chart(self):
+        page = self.client.get("/?year=2020").get_data(as_text=True)
+        charts = re.findall(r'<svg class="balance-chart".*?</svg>', page, re.S)
+        self.assertEqual(len(charts), 2)
+        for chart in charts:
+            view_width = float(re.search(r'viewBox="0 0 ([^ ]+) 224"', chart).group(1))
+            grid = re.search(r'<line x1="([^"]+)" y1="[^"]+" x2="([^"]+)"', chart)
+            grid_start, grid_end = map(float, grid.groups())
+            bands = re.findall(
+                r'<rect x="([^"]+)" y="0" width="([^"]+)" height="224" '
+                r'class="balance-point-target"',
+                chart,
+            )
+            points = re.findall(
+                r'<circle cx="([^"]+)" cy="[^"]+" r="[^"]+" '
+                r'class="balance-point (?:forecast-point)?"',
+                chart,
+            )
+            self.assertEqual(len(bands), 12)
+            self.assertEqual(len(points), 12)
+            for index in (0, 11):
+                start, width = map(float, bands[index])
+                self.assertAlmostEqual(start + width / 2, float(points[index]))
+                self.assertGreaterEqual(start, 0)
+                self.assertLessEqual(start + width, view_width - 16 + 1e-8)
+            self.assertAlmostEqual(float(bands[0][1]), float(bands[-1][1]))
+            self.assertAlmostEqual(float(points[0]), grid_start)
+            self.assertAlmostEqual(float(points[-1]), grid_end)
+
     def test_savings_chart_scale_tracks_balances_without_forcing_zero(self):
         cases = (
             (10000, 1000, 11000, 22000, [10000, 20000, 30000]),

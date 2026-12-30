@@ -245,6 +245,7 @@ def _savings_chart(
         + 10,
     )
     plot_right = 884
+    band_width = (plot_right - plot_left) / (len(year_details) - 1)
 
     def y_position(value: int) -> float:
         return plot_top + (maximum_balance - value) * (plot_bottom - plot_top) / (
@@ -305,7 +306,8 @@ def _savings_chart(
     return {
         "compare": compare,
         "plot_left": plot_left,
-        "band_width": (plot_right - plot_left) / (len(year_details) - 1),
+        "band_width": band_width,
+        "view_width": 900 + band_width / 2,
         "scale_ticks": [
             {"value": value, "y": y_position(value)}
             for value in range(maximum_tick, minimum_tick - 1, -tick_step)
