@@ -298,6 +298,7 @@ def _savings_chart(
     return {
         "compare": compare,
         "plot_left": plot_left,
+        "band_width": (plot_right - plot_left) / (len(year_details) - 1),
         "scale_ticks": [
             {"value": value, "y": y_position(value)}
             for value in range(maximum_tick, minimum_tick - 1, -tick_step)

@@ -1285,7 +1285,12 @@ h3 {
 
 .balance-point-target {
   fill: transparent;
-  cursor: pointer;
+}
+
+/* Translucent, because the column is drawn over the lines and dots. */
+.balance-point-target:hover,
+.balance-point-target:focus-visible {
+  fill: rgba(47, 148, 102, 0.1);
 }
 
 .balance-point-target:focus-visible {

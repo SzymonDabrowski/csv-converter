@@ -531,12 +531,14 @@
               {% if chart.forecast_line %}<polyline points="{{ chart.forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
               {% for point in chart.forecast_total_points %}
                 <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point forecast-total-point" aria-hidden="true"></circle>
-                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" data-chart-tooltip="{{ point.label }}" aria-hidden="true"></circle>
               {% endfor %}
               {% for point in chart.points %}
                 <circle cx="{{ point.x }}" cy="{{ point.y }}" r="{{ 6 if point.selected else 3.5 }}" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
-                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.label }}" aria-label="{{ point.label }}"></circle>
                 <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label{% if point.selected %} selected{% endif %}">{{ point.month }}</text>
+              {% endfor %}
+              {# Full-height month columns, drawn last so they receive the pointer. #}
+              {% for point in chart.points %}
+                <rect x="{{ point.x - chart.band_width / 2 }}" y="0" width="{{ chart.band_width }}" height="224" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.label }}" aria-label="{{ point.label }}"></rect>
               {% endfor %}
             </svg>
           </div>
