@@ -345,6 +345,11 @@
           </div>
         </div>
         <div class="year-chart" role="img" aria-label="Monthly spending chart for {{ year }}">
+                  <div class="year-chart-axis" aria-hidden="true">
+                    {% for tick in chart_ticks %}
+                      <span class="year-chart-tick" style="bottom: {{ tick.offset }}px"><span>{{ tick.label }}</span></span>
+                    {% endfor %}
+                  </div>
           {% for point in chart %}
             <a class="chart-column {% if point.forecast %}forecast-column{% endif %}"
                href="{{ url_for('index', year=year, month=loop.index) }}"

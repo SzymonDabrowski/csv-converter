@@ -100,6 +100,33 @@ def _format_minor(value: int) -> str:
     return "{}{},{:02d} zł".format(sign, whole_text, fraction)
 
 
+def _round_step(desired_step: int) -> int:
+    magnitude = 10 ** (len(str(desired_step)) - 1)
+    return next(
+        step
+        for step in (
+            magnitude,
+            2 * magnitude,
+            5 * magnitude // 2,
+            5 * magnitude,
+            10 * magnitude,
+        )
+        if step >= desired_step
+    )
+
+
+def _chart_ticks(maximum: int) -> list:
+    """Round y-axis values from zero up to the tallest bar of a 150px plot."""
+    step = _round_step(max(100, -(-maximum // 4)))
+    return [
+        {
+            "label": _format_minor(value).replace(",00 ", " "),
+            "offset": value * 150 / maximum if maximum else 0,
+        }
+        for value in range(0, maximum + 1, step)
+    ]
+
+
 def _format_input(value: int) -> str:
     sign = "-" if value < 0 else ""
     whole, fraction = divmod(abs(value), 100)
@@ -491,18 +518,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             maximum_value += padding
             value_range = maximum_value - minimum_value
         desired_step = (value_range + 1) // 2
-        magnitude = 10 ** (len(str(desired_step)) - 1)
-        tick_step = next(
-            step
-            for step in (
-                magnitude,
-                2 * magnitude,
-                5 * magnitude // 2,
-                5 * magnitude,
-                10 * magnitude,
-            )
-            if step >= desired_step
-        )
+        tick_step = _round_step(desired_step)
         minimum_tick = minimum_value // tick_step * tick_step
         maximum_tick = -(-maximum_value // tick_step) * tick_step
         padding = max(1, tick_step // 20)
@@ -576,6 +592,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 for details in year_details
             ]
         )
+        chart_ticks = _chart_ticks(chart_maximum)
         chart_priority_colors = ("#2f9466", "#4385bc", "#d4a72c", "#b7463c")
         chart_priority_legend = [
             {
@@ -641,6 +658,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             has_negative_chart_values=has_negative_chart_values,
+            chart_ticks=chart_ticks,
             chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
             savings_points=savings_points,

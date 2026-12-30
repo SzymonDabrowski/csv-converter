@@ -138,6 +138,21 @@ function initializeMonthlyChart(section) {
     }),
   );
   let highlightedPriority = "";
+  const chartValues = Array.from(monthlyChart.querySelectorAll(".chart-value"));
+  const chartLabels = Array.from(monthlyChart.querySelectorAll(".chart-label"));
+  new ResizeObserver(() => {
+    // Measure the untilted text, then tilt only what does not fit.
+    monthlyChart.classList.remove("has-tilted-values", "has-tilted-labels");
+    const valuesClipped = chartValues.some(
+      (value) => value.scrollWidth > value.clientWidth,
+    );
+    const labelBounds = chartLabels.map((label) => label.getBoundingClientRect());
+    const labelsCrowded = labelBounds.some(
+      (bounds, index) => index > 0 && bounds.left - labelBounds[index - 1].right < 2,
+    );
+    monthlyChart.classList.toggle("has-tilted-values", valuesClipped);
+    monthlyChart.classList.toggle("has-tilted-labels", labelsCrowded);
+  }).observe(monthlyChart);
   const initialUrl = new URL(window.location.href);
   const initialPriority = Array.from(priorityButtons).find(
     (button) =>

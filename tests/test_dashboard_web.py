@@ -352,6 +352,23 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'data-total-height="125"', february)
         self.assertIn(b'data-positive-height="125"', february)
 
+    def test_monthly_spending_chart_axis_uses_zero_and_round_values(self):
+        cases = (
+            (1200000, [("0 zł", 0.0), ("5 000 zł", 62.5), ("10 000 zł", 125.0)]),
+            (0, [("0 zł", 0.0)]),
+        )
+        for forecast, expected in cases:
+            with self.subTest(forecast=forecast):
+                save_budget_defaults(self.database_path, 0, 0, 0, forecast)
+                page = self.client.get("/?year=2098").get_data(as_text=True)
+                ticks = re.findall(
+                    r'class="year-chart-tick" style="bottom: ([^p]+)px"><span>([^<]+)<',
+                    page,
+                )
+                self.assertEqual(
+                    [(label, float(offset)) for offset, label in ticks], expected
+                )
+
     def test_monthly_spending_scale_includes_forecasts(self):
         save_budget_defaults(
             self.database_path,

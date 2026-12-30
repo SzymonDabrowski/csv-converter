@@ -706,17 +706,53 @@ h3 {
 }
 
 .year-chart {
+  --chart-value-height: 1.4rem;
+
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: end;
-  gap: 0.45rem;
+  column-gap: min(0.6%, 0.45rem);
   min-height: 205px;
   padding-top: 1rem;
+  position: relative;
+  padding-left: 4.5rem;
+}
+
+/* Overlays the 150px bar row: chart padding, value row and row gap sit above it. */
+.year-chart-axis {
+  position: absolute;
+  top: calc(1.3rem + var(--chart-value-height));
+  right: 0;
+  left: 4.5rem;
+  height: 150px;
+  font-size: var(--font-size-compact);
+  pointer-events: none;
+}
+
+.year-chart-tick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-bottom: 1px solid #e5ebe6;
+}
+
+.year-chart-tick:first-child {
+  border-color: #cbd7ce;
+}
+
+.year-chart-tick > span {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  bottom: 0;
+  transform: translateY(50%);
+  color: #65756c;
+  white-space: nowrap;
 }
 
 .chart-column {
   display: grid;
-  grid-template-rows: 1.4rem 150px calc(1.4rem + 20px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--chart-value-height) 150px calc(1.4rem + 20px);
   align-items: end;
   justify-items: center;
   gap: 0.3rem;
@@ -735,10 +771,25 @@ h3 {
   white-space: nowrap;
 }
 
+.year-chart.has-tilted-values {
+  --chart-value-height: 4.75rem;
+}
+
+.year-chart.has-tilted-values .chart-value {
+  align-self: center;
+  overflow: visible;
+  width: max-content;
+  rotate: -55deg;
+}
+
+.year-chart.has-tilted-labels .chart-label {
+  rotate: -55deg;
+}
+
 .chart-bar {
   position: relative;
   align-self: end;
-  width: min(68%, 34px);
+  width: min(80%, 34px);
   min-height: 2px;
   border-radius: 0.35rem 0.35rem 0 0;
   background: #2f9466;
@@ -1903,9 +1954,5 @@ footer {
 
   .diverging-track {
     grid-column: 1 / -1;
-  }
-
-  .year-chart {
-    gap: 0.2rem;
   }
 }
