@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS monthly_budgets (
     forecast_minor INTEGER,
     PRIMARY KEY (year, month)
 );
+
+CREATE TABLE IF NOT EXISTS completed_periods (
+    year INTEGER NOT NULL,
+    month INTEGER NOT NULL CHECK (month BETWEEN 0 AND 12),
+    PRIMARY KEY (year, month)
+);
 """
 
 _NORMALIZED_DATE_FORMAT = "%Y-%m-%d"
@@ -212,6 +218,98 @@ def connect(database_path: str) -> sqlite3.Connection:
         )
         connection.execute("INSERT OR IGNORE INTO budget_defaults (id) VALUES (1)")
     return connection
+
+
+class CompletedPeriodError(ValueError):
+    pass
+
+
+def completed_periods(database_path: str, year: int) -> Set[int]:
+    connection = connect(database_path)
+    try:
+        return {
+            row["month"]
+            for row in connection.execute(
+                "SELECT month FROM completed_periods WHERE year = ?", (year,)
+            )
+        }
+    finally:
+        connection.close()
+
+
+def completed_period_years(database_path: str) -> Set[int]:
+    connection = connect(database_path)
+    try:
+        return {
+            row["year"]
+            for row in connection.execute("SELECT DISTINCT year FROM completed_periods")
+        }
+    finally:
+        connection.close()
+
+
+def require_open_period(connection: sqlite3.Connection, year: int, month: int) -> None:
+    locked = connection.execute(
+        "SELECT month FROM completed_periods WHERE year = ? AND month IN (0, ?)",
+        (year, month),
+    ).fetchall()
+    if locked:
+        if any(row["month"] == 0 for row in locked):
+            raise CompletedPeriodError(
+                "Year {} is complete and read-only. Reopen it first.".format(year)
+            )
+        raise CompletedPeriodError(
+            "{:04d}-{:02d} is complete and read-only. Reopen it first.".format(
+                year, month
+            )
+        )
+
+
+def require_open_dates(connection: sqlite3.Connection, dates: Sequence[str]) -> None:
+    for year, month in sorted({(int(value[:4]), int(value[5:7])) for value in dates}):
+        require_open_period(connection, year, month)
+
+
+def set_period_complete(
+    database_path: str, year: int, month: Optional[int], complete: bool
+) -> None:
+    if not 1900 <= year <= 9998 or (month is not None and not 1 <= month <= 12):
+        raise ValueError("Choose a valid year and month.")
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if month is not None:
+                require_open_period_for_year(connection, year)
+            if complete:
+                connection.execute(
+                    "INSERT OR IGNORE INTO completed_periods (year, month) VALUES (?, ?)",
+                    (year, month or 0),
+                )
+            else:
+                connection.execute(
+                    "DELETE FROM completed_periods WHERE year = ? AND month = ?",
+                    (year, month or 0),
+                )
+    finally:
+        connection.close()
+
+
+def require_open_period_for_year(connection: sqlite3.Connection, year: int) -> None:
+    require_open_period(connection, year, 0)
+
+
+def _require_open_matches(
+    connection: sqlite3.Connection, fingerprints: Sequence[Optional[str]]
+) -> None:
+    for fingerprint in set(fingerprints):
+        if fingerprint:
+            rows = connection.execute(
+                "SELECT transaction_date FROM transactions "
+                "WHERE fingerprint = ? OR original_fingerprint = ?",
+                (fingerprint, fingerprint),
+            )
+            require_open_dates(connection, [row["transaction_date"] for row in rows])
 
 
 def parse_amount(value: str) -> int:
@@ -351,7 +449,9 @@ def _import_regular_rows(
     parsed_rows: Sequence[Tuple[str, str, str, int, str, str]],
     source_name: str,
 ) -> Tuple[int, int]:
+    require_open_dates(connection, [row[0] for row in parsed_rows])
     fingerprints = [row[5] for row in parsed_rows]
+    _require_open_matches(connection, fingerprints)
     batch_counts = Counter(fingerprints)
     existing_counts: Dict[str, int] = {}
     for fingerprint in batch_counts:
@@ -408,6 +508,7 @@ def import_normalized_csv(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             imported_count, candidate_count = _import_regular_rows(
                 connection, parsed_rows, os.path.basename(source_name)
             )
@@ -434,6 +535,8 @@ def import_converter_outputs(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            require_open_dates(connection, [row[0] for row in ambiguous_rows])
             imported_count, duplicate_count = _import_regular_rows(
                 connection, regular_rows, source_name
             )
@@ -474,6 +577,12 @@ def clear_imported_data(database_path: str) -> ClearImportedDataSummary:
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            dates = connection.execute(
+                "SELECT transaction_date FROM transactions "
+                "UNION SELECT transaction_date FROM ambiguous_transactions"
+            ).fetchall()
+            require_open_dates(connection, [row["transaction_date"] for row in dates])
             transaction_count = connection.execute(
                 "SELECT COUNT(*) AS count FROM transactions"
             ).fetchone()["count"]
@@ -547,6 +656,7 @@ def _resolve_ambiguous_in_connection(
     if row is None:
         return False
 
+    require_open_dates(connection, [row["transaction_date"]])
     if action == "ignore":
         connection.execute(
             "UPDATE ambiguous_transactions SET status = 'ignored' WHERE id = ?",
@@ -568,6 +678,7 @@ def _resolve_ambiguous_in_connection(
         row["amount_minor"],
         row["description"],
     )
+    _require_open_matches(connection, [fingerprint])
     existing_count = connection.execute(
         "SELECT COUNT(*) AS count FROM transactions "
         "WHERE fingerprint = ? OR original_fingerprint = ?",
@@ -620,6 +731,7 @@ def resolve_ambiguous(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             return _resolve_ambiguous_in_connection(
                 connection, ambiguous_id, action, category, priority
             )
@@ -641,6 +753,7 @@ def resolve_ambiguous_bulk(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             allowed_categories = None
             resolved_ids = []
             for ambiguous_id, action, category, transaction_priority in decisions:
@@ -676,13 +789,14 @@ def resolve_duplicate_candidate(
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """
-                SELECT fingerprint FROM transactions
+                SELECT fingerprint, transaction_date FROM transactions
                 WHERE id = ? AND duplicate_candidate = 1
                 """,
                 (transaction_id,),
             ).fetchone()
             if row is None:
                 return False
+            require_open_dates(connection, [row["transaction_date"]])
 
             if action == "keep":
                 connection.execute(
@@ -695,6 +809,9 @@ def resolve_duplicate_candidate(
                 group
                 for group in _duplicate_components(connection)
                 if any(item["id"] == transaction_id for item in group)
+            )
+            require_open_dates(
+                connection, [item["transaction_date"] for item in former_group]
             )
             _archive_duplicate_transactions(connection, [transaction_id])
             connection.execute(
@@ -794,8 +911,12 @@ def resolve_removed_duplicates(
                 raise DuplicateReviewConflict(
                     "These removed transactions are no longer available. Reload the page."
                 )
+            require_open_dates(connection, [row["transaction_date"] for row in rows])
             if action == "restore":
                 for row in rows:
+                    _require_open_matches(
+                        connection, [row["fingerprint"], row["original_fingerprint"]]
+                    )
                     connection.execute(
                         """
                         INSERT INTO transactions (
@@ -964,6 +1085,7 @@ def resolve_duplicate_group(
                 raise DuplicateReviewConflict(
                     "This duplicate group has changed. Reload the page before reviewing it."
                 )
+            require_open_dates(connection, [row["transaction_date"] for row in group])
             removed = members - kept
             if removed and not remove_confirmed:
                 raise ValueError("Confirm removal before deleting transactions.")
@@ -1002,6 +1124,7 @@ def add_manual_transactions(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             for number, entry in enumerate(entries, 1):
                 try:
                     _insert_manual_transaction(connection, *entry)
@@ -1055,10 +1178,12 @@ def _insert_manual_transaction(
     category, priority, description = _validate_transaction(
         connection, transaction_date, category, priority, amount_minor, description
     )
+    require_open_dates(connection, [transaction_date])
 
     fingerprint = _fingerprint(
         transaction_date, category, priority, amount_minor, description
     )
+    _require_open_matches(connection, [fingerprint])
     existing_count = connection.execute(
         "SELECT COUNT(*) AS count FROM transactions "
         "WHERE fingerprint = ? OR original_fingerprint = ?",
@@ -1105,7 +1230,8 @@ def update_transaction(
         with connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT fingerprint FROM transactions WHERE id = ?", (transaction_id,)
+                "SELECT fingerprint, transaction_date FROM transactions WHERE id = ?",
+                (transaction_id,),
             ).fetchone()
             if row is None or row["fingerprint"] != expected_fingerprint:
                 raise DuplicateReviewConflict(
@@ -1119,6 +1245,7 @@ def update_transaction(
                 amount_minor,
                 description,
             )
+            require_open_dates(connection, [row["transaction_date"], transaction_date])
             fingerprint = _fingerprint(
                 transaction_date, category, priority, amount_minor, description
             )
@@ -1129,6 +1256,10 @@ def update_transaction(
                 for group in _duplicate_components(connection)
                 if any(item["id"] == transaction_id for item in group)
             )
+            require_open_dates(
+                connection, [item["transaction_date"] for item in former_group]
+            )
+            _require_open_matches(connection, [fingerprint])
             connection.execute(
                 "UPDATE transactions SET transaction_date = ?, category = ?, priority = ?, "
                 "amount_minor = ?, description = ?, fingerprint = ? WHERE id = ?",

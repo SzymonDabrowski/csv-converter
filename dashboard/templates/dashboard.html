@@ -52,7 +52,7 @@
             <option value="" {% if not month %}selected{% endif %}>Full year</option>
             <optgroup label="Months">
               {% for index in range(1, 13) %}
-                <option value="{{ index }}" {% if month == index %}selected{% endif %}>{{ month_names[index - 1] }}</option>
+                <option value="{{ index }}" {% if month == index %}selected{% endif %}>{{ month_names[index - 1] }}{% if 0 in completed or index in completed %} (done){% endif %}</option>
               {% endfor %}
             </optgroup>
           </select>
@@ -122,6 +122,33 @@
           <span class="badge forecast">Includes forecast</span>
         {% endif %}
       </div>
+
+      <section class="panel period-completion" aria-label="Period completion">
+        {% if period_locked %}
+          <strong>Complete - read-only</strong>
+          {% if month and 0 in completed %}
+            <p>This month is locked because the year is complete. Reopen the year first.</p>
+            <a href="{{ url_for('index', year=year) }}">View year</a>
+          {% else %}
+            <form method="post" action="{{ url_for('update_period_completion') }}">
+              <input type="hidden" name="year" value="{{ year }}">
+              {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+              <input type="hidden" name="action" value="reopen">
+              <label class="period-reopen-confirm"><input type="checkbox" name="confirm" value="yes" required> I want to reopen this {{ 'month' if month else 'year' }} for edits.</label>
+              <button type="submit" class="secondary-button">Reopen {{ 'month' if month else 'year' }}</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <strong>Open for edits</strong>
+          <form method="post" action="{{ url_for('update_period_completion') }}">
+            <input type="hidden" name="year" value="{{ year }}">
+            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <input type="hidden" name="action" value="complete">
+            <button type="submit" class="secondary-button">Mark {{ 'month' if month else 'year' }} complete</button>
+          </form>
+        {% endif %}
+        <p class="subtle">Shared defaults and earlier periods can still change calculated totals.</p>
+      </section>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -254,7 +281,7 @@
           <section class="summary-group income-summary" aria-labelledby="income-summary-title">
             <div class="income-heading">
               <h2 id="income-summary-title">Income and monthly budget</h2>
-              <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage">
+              <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage" {% if period_locked %}disabled{% endif %}>
                 {{ edit_icon() }}
               </button>
             </div>
@@ -584,6 +611,7 @@
           </div>
           <span class="subtle">{{ transaction_count }} total row(s)</span>
         </div>
+        {% if not period_locked %}
         <details class="manual-transaction">
           <summary>Add transaction by hand</summary>
           <form class="manual-transaction-form" method="post" action="{{ url_for('add_transaction') }}">
@@ -629,6 +657,7 @@
             </div>
           </form>
         </details>
+        {% endif %}
         <p class="sr-only" id="duplicate-review-status" role="status" aria-live="polite"></p>
         <div id="duplicate-review-area">
           {% if duplicate_groups %}
@@ -843,7 +872,7 @@
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
                     <td>{{ transaction.description }}{% if transaction.duplicate_candidate %} <span class="badge duplicate">Possible duplicate</span>{% endif %}</td>
-                    <td><button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction">{{ edit_icon() }}</button></td>
+                    <td><button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>{{ edit_icon() }}</button></td>
                   </tr>
                   <tr class="transaction-edit-row" hidden>
                     {% set edit_form = 'edit-transaction-' ~ transaction.id %}
@@ -944,17 +973,22 @@
           <input type="hidden" name="year" value="{{ year }}">
           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
           <h3>{{ year }} settings</h3>
+          {% if 0 in completed %}<p class="subtle">Reopen the year to edit its settings.</p>{% endif %}
+          <fieldset {% if 0 in completed %}disabled{% endif %}>
           <div class="form-grid">
             <label>Opening amount for the year <input name="opening_balance" type="number" step="0.01" value="{{ format_input(year_settings.opening_balance_minor) }}" required></label>
             <label>Monthly savings forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
           </div>
           <button type="submit">Save year settings</button>
+          </fieldset>
         </form>
 
           <form class="settings-form" data-settings-view="months" method="post" action="{{ url_for('update_year_month_overrides') }}">
             <input type="hidden" name="year" value="{{ year }}">
             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
             <h3>Monthly overrides for {{ year }}</h3>
+            {% if completed %}<p class="subtle">Completed months cannot be edited until reopened.</p>{% endif %}
+            <fieldset {% if 0 in completed %}disabled{% endif %}>
             <p class="subtle">Blank fields inherit shared or yearly values. The savings forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
             <div class="table-wrap">
               <table class="monthly-overrides-table">
@@ -964,16 +998,17 @@
                     {% set item = year_overrides[number] %}
                     <tr>
                       <th scope="row">{{ month_names[number - 1] }}</th>
-                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[0] }}" name="salary_one_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(item.salary_one_minor) if item.salary_one_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[1] }}" name="salary_two_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(item.salary_two_minor) if item.salary_two_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} mortgage" name="mortgage_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(item.mortgage_minor) if item.mortgage_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} forecast" name="forecast_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(item.forecast_minor) if item.forecast_minor is not none else '' }}"></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[0] }}" name="salary_one_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(item.salary_one_minor) if item.salary_one_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[1] }}" name="salary_two_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(item.salary_two_minor) if item.salary_two_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} mortgage" name="mortgage_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(item.mortgage_minor) if item.mortgage_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} forecast" name="forecast_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(item.forecast_minor) if item.forecast_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
                     </tr>
                   {% endfor %}
                 </tbody>
               </table>
             </div>
             <button type="submit">Save monthly overrides</button>
+            </fieldset>
           </form>
       {% macro recovery_form(group, action, label, item=none) %}
         <form class="recovery-action-form" method="post" action="{{ url_for('review_removed_duplicates', removal_id=group.id) }}">

@@ -35,6 +35,8 @@ from dashboard.store import (
     DuplicateReviewConflict,
     add_manual_transactions,
     clear_imported_data,
+    completed_periods,
+    completed_period_years,
     count_imported_transactions,
     list_duplicate_groups,
     list_pending_ambiguous,
@@ -49,6 +51,7 @@ from dashboard.store import (
     resolve_duplicate_candidate,
     resolve_duplicate_group,
     resolve_removed_duplicates,
+    set_period_complete,
     update_transaction,
 )
 
@@ -330,6 +333,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     def index():
         available_years = sorted(
             set(list_transaction_years(app.config["DATABASE_PATH"]))
+            | completed_period_years(app.config["DATABASE_PATH"])
             | {date.today().year, 2026}
         )
         requested_year = request.args.get("year")
@@ -360,6 +364,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             abort(400, description="Choose 25, 50, 100, or 250 transactions per page.")
 
         database_path = app.config["DATABASE_PATH"]
+        completed = completed_periods(database_path, year)
         year_details = calculate_year(database_path, year)
         year_transactions = list_transactions(database_path, year)
         pending_ambiguous = list_pending_ambiguous(database_path)
@@ -722,6 +727,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             "dashboard.html",
             year=year,
             month=month,
+            completed=completed,
+            period_locked=0 in completed or (month is not None and month in completed),
             available_years=available_years,
             pending_ambiguous=pending_ambiguous,
             review_categories=list_review_categories(database_path),
@@ -808,6 +815,30 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             year_overrides=year_overrides,
         )
 
+    @app.post("/period/complete")
+    def update_period_completion():
+        try:
+            year = _parse_year(request.form.get("year", ""))
+            month_value = request.form.get("month", "").strip()
+            month = _parse_month(month_value) if month_value else None
+            action = request.form.get("action", "")
+            if action not in ("complete", "reopen"):
+                raise ValueError("Choose whether to complete or reopen this period.")
+            if action == "reopen" and request.form.get("confirm") != "yes":
+                raise ValueError("Confirm that you want to reopen this period.")
+            set_period_complete(
+                app.config["DATABASE_PATH"], year, month, action == "complete"
+            )
+            flash(
+                "Period marked complete."
+                if action == "complete"
+                else "Period reopened.",
+                "success",
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
+
     @app.post("/import")
     def import_original_csv():
         uploaded_files = [
@@ -848,7 +879,11 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             )
             return redirect(url_for("index"))
 
-        result = clear_imported_data(app.config["DATABASE_PATH"])
+        try:
+            result = clear_imported_data(app.config["DATABASE_PATH"])
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
         flash(
             "Cleared {} transaction(s), including manual entries, and {} ambiguous review row(s). "
             "Budget settings were kept. Recoverable duplicate removals were kept.".format(
@@ -1218,6 +1253,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             overrides = []
             for month in range(1, 13):
                 names = ["{}_{}".format(field, month) for field in fields]
+                if all(not request.form.getlist(name) for name in names):
+                    continue
                 if any(len(request.form.getlist(name)) != 1 for name in names):
                     raise ValueError("All monthly override fields must be provided.")
                 overrides.append(
@@ -1229,6 +1266,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                         _parse_optional_amount(request.form, names[3]),
                     )
                 )
+            if not overrides:
+                raise ValueError("Choose at least one open month to update.")
             save_year_monthly_overrides(app.config["DATABASE_PATH"], year, overrides)
             flash("Monthly overrides saved.", "success")
         except ValueError as error:

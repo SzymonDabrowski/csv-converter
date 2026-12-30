@@ -182,6 +182,16 @@ and charts.
 Hover over or focus a chart point or bar for its value. The month chart shows
 each category segment; the all-priorities view shows each priority separately.
 
+##### Complete a month or year
+
+Use **Mark month complete** or **Mark year complete** in the selected period.
+Completed periods are read-only until explicitly reopened with confirmation. A
+completed year locks every month; reopening the year preserves any separately
+completed months. Imports, reviews, recovery, clearing data, and bulk edits are
+rejected in full if they would modify a completed period. Shared budget defaults
+remain editable, so those defaults or changes to earlier months can still affect
+calculated figures in a completed period.
+
 ##### Transactions table
 
 Select **Edit** beside a transaction to change its date, category, priority,

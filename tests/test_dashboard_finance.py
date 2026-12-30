@@ -14,7 +14,7 @@ from dashboard.finance import (
     save_year_monthly_overrides,
     save_year_settings,
 )
-from dashboard.store import TransactionRow, import_normalized_csv
+from dashboard.store import TransactionRow, import_normalized_csv, set_period_complete
 
 
 class DashboardFinanceTests(unittest.TestCase):
@@ -24,6 +24,30 @@ class DashboardFinanceTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_completed_period_blocks_direct_budget_edits_but_not_shared_defaults(self):
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            save_monthly_overrides(self.database_path, 2026, 2, 1, 2, 3, 4)
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            save_year_monthly_overrides(
+                self.database_path,
+                2026,
+                [
+                    MonthlyOverrides(1, 1, None, None, None),
+                    MonthlyOverrides(2, 2, None, None, None),
+                ],
+            )
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 1).salary_one_minor, 0
+        )
+        save_budget_defaults(self.database_path, 100, 0, 0, 0)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 2).salary_one_minor, 100
+        )
+        set_period_complete(self.database_path, 2026, None, True)
+        with self.assertRaisesRegex(ValueError, "Year 2026"):
+            save_year_settings(self.database_path, 2026, 10, 20)
 
     def test_shared_budget_defaults_and_monthly_overrides(self):
         save_budget_defaults(
