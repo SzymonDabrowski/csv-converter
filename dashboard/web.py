@@ -201,6 +201,117 @@ def _parse_filter_date(value: str) -> date:
     return result
 
 
+def _format_difference(value: int) -> str:
+    return ("+" if value > 0 else "") + _format_minor(value)
+
+
+def _polyline(points: list) -> str:
+    return " ".join("{:.1f},{:.1f}".format(point["x"], point["y"]) for point in points)
+
+
+def _savings_chart(
+    year_details: list, compare: bool, selected_month: Optional[int] = None
+) -> dict:
+    """Lay out cumulative savings, optionally against the plan."""
+    values = [details.summary.annual_total_minor for details in year_details]
+    if compare:
+        values += [details.summary.forecast_total_minor for details in year_details]
+    minimum_value = min(values)
+    maximum_value = max(values)
+    value_range = maximum_value - minimum_value
+    if not value_range:
+        padding = max(1, abs(minimum_value) // 100)
+        minimum_value -= padding
+        maximum_value += padding
+        value_range = maximum_value - minimum_value
+    tick_step = _round_step((value_range + 1) // 2)
+    minimum_tick = minimum_value // tick_step * tick_step
+    maximum_tick = -(-maximum_value // tick_step) * tick_step
+    padding = max(1, tick_step // 20)
+    minimum_balance = minimum_tick - padding
+    maximum_balance = maximum_tick + padding
+    plot_top = 18
+    plot_bottom = 188
+    plot_left = max(
+        70,
+        7 * max(len(_format_minor(value)) for value in (minimum_tick, maximum_tick))
+        + 10,
+    )
+    plot_right = 884
+
+    def y_position(value: int) -> float:
+        return plot_top + (maximum_balance - value) * (plot_bottom - plot_top) / (
+            maximum_balance - minimum_balance
+        )
+
+    points = []
+    forecast_total_points = []
+    for index, details in enumerate(year_details):
+        summary = details.summary
+        month = MONTH_NAMES[index][:3]
+        x = plot_left + (plot_right - plot_left) * index / (len(year_details) - 1)
+        balance = summary.annual_total_minor
+        if compare:
+            lines = [
+                MONTH_NAMES[index],
+                "{}: {}".format(
+                    "Projected" if summary.is_forecast else "Actual",
+                    _format_minor(balance),
+                ),
+                "Plan: {}".format(_format_minor(summary.forecast_total_minor)),
+            ]
+            if not summary.is_forecast:
+                lines.append(
+                    "Difference: {}".format(
+                        _format_difference(balance - summary.forecast_total_minor)
+                    )
+                )
+            label = "\n".join(lines)
+            forecast_total_points.append(
+                {
+                    "x": x,
+                    "y": y_position(summary.forecast_total_minor),
+                    "label": label,
+                }
+            )
+        else:
+            label = "{}\n{}: {}".format(
+                MONTH_NAMES[index],
+                "Forecast" if summary.is_forecast else "Savings",
+                _format_minor(balance),
+            )
+        points.append(
+            {
+                "month": month,
+                "label": label,
+                "x": x,
+                "y": y_position(balance),
+                "forecast": summary.is_forecast,
+                "selected": summary.month == selected_month,
+            }
+        )
+
+    actual_points = [point for point in points if not point["forecast"]]
+    forecast_points = [point for point in points if point["forecast"]]
+    if actual_points and forecast_points:
+        forecast_points.insert(0, actual_points[-1])
+    return {
+        "compare": compare,
+        "plot_left": plot_left,
+        "band_width": (plot_right - plot_left) / (len(year_details) - 1),
+        "scale_ticks": [
+            {"value": value, "y": y_position(value)}
+            for value in range(maximum_tick, minimum_tick - 1, -tick_step)
+        ],
+        "zero_y": (y_position(0) if minimum_balance <= 0 <= maximum_balance else None),
+        "points": points,
+        "actual_line": _polyline(actual_points),
+        "forecast_line": _polyline(forecast_points),
+        "forecast_total_points": forecast_total_points,
+        "forecast_total_line": _polyline(forecast_total_points),
+    }
+
+
 def create_app(database_path: Optional[str] = None) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_bytes(32)
@@ -209,6 +320,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     )
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
     app.jinja_env.globals["format_minor"] = _format_minor
+    app.jinja_env.globals["format_difference"] = _format_difference
     app.jinja_env.globals["format_input"] = _format_input
     app.jinja_env.globals["month_names"] = MONTH_NAMES
     app.jinja_env.globals["chart_colors"] = CHART_COLORS
@@ -507,73 +619,31 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             group["negative_total"] > 0 for group in priority_chart_data
         )
 
-        balance_values = [
-            details.summary.annual_total_minor for details in year_details
+        savings_charts = [
+            _savings_chart(year_details, compare, selected_month=month)
+            for compare in (False, True)
         ]
-        minimum_value = min(balance_values)
-        maximum_value = max(balance_values)
-        value_range = maximum_value - minimum_value
-        if not value_range:
-            padding = max(1, abs(minimum_value) // 100)
-            minimum_value -= padding
-            maximum_value += padding
-            value_range = maximum_value - minimum_value
-        desired_step = (value_range + 1) // 2
-        tick_step = _round_step(desired_step)
-        minimum_tick = minimum_value // tick_step * tick_step
-        maximum_tick = -(-maximum_value // tick_step) * tick_step
-        padding = max(1, tick_step // 20)
-        minimum_balance = minimum_tick - padding
-        maximum_balance = maximum_tick + padding
-        plot_top = 18
-        plot_bottom = 188
-        plot_left = max(
-            70,
-            7 * max(len(_format_minor(value)) for value in (minimum_tick, maximum_tick))
-            + 10,
+        can_compare_savings = any(
+            details.summary.annual_total_minor != details.summary.forecast_total_minor
+            for details in year_details
         )
-        plot_right = 884
-        plot_span = maximum_balance - minimum_balance
-        scale_ticks = []
-        for value in range(maximum_tick, minimum_tick - 1, -tick_step):
-            scale_ticks.append(
-                {
-                    "value": value,
-                    "y": plot_top
-                    + (maximum_balance - value) * (plot_bottom - plot_top) / plot_span,
-                }
+        savings_standing = None
+        if month_details:
+            gap = (
+                month_details.summary.annual_total_minor
+                - month_details.summary.forecast_total_minor
             )
-        savings_points = []
-        for index, details in enumerate(year_details):
-            balance = details.summary.annual_total_minor
-            savings_points.append(
-                {
-                    "month": MONTH_NAMES[index][:3],
-                    "value": balance,
-                    "x": plot_left
-                    + (plot_right - plot_left) * index / (len(year_details) - 1),
-                    "y": plot_top
-                    + (maximum_balance - balance)
-                    * (plot_bottom - plot_top)
-                    / plot_span,
-                    "forecast": details.summary.is_forecast,
-                }
+            savings_standing = "{}: {}{}".format(
+                selected_title,
+                "projected " if month_details.summary.is_forecast else "",
+                (
+                    "{} {} plan".format(
+                        _format_minor(abs(gap)), "ahead of" if gap > 0 else "behind"
+                    )
+                    if gap
+                    else "on plan"
+                ),
             )
-        actual_points = [point for point in savings_points if not point["forecast"]]
-        forecast_points = [point for point in savings_points if point["forecast"]]
-        if actual_points and forecast_points:
-            forecast_points.insert(0, actual_points[-1])
-        zero_y = (
-            plot_top + maximum_balance * (plot_bottom - plot_top) / plot_span
-            if minimum_balance <= 0 <= maximum_balance
-            else None
-        )
-        actual_line = " ".join(
-            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in actual_points
-        )
-        forecast_line = " ".join(
-            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in forecast_points
-        )
 
         if selected_budget:
             summary_salary_one = selected_budget.salary_one_minor
@@ -662,12 +732,9 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             chart_ticks=chart_ticks,
             chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
-            savings_points=savings_points,
-            scale_ticks=scale_ticks,
-            savings_plot_left=plot_left,
-            actual_line=actual_line,
-            forecast_line=forecast_line,
-            zero_y=zero_y,
+            savings_charts=savings_charts,
+            can_compare_savings=can_compare_savings,
+            savings_standing=savings_standing,
             summary_salary_one=summary_salary_one,
             summary_salary_two=summary_salary_two,
             summary_mortgage=summary_mortgage,
@@ -1042,7 +1109,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 _parse_required_amount(request.form, "salary_two", "Salary two"),
                 _parse_required_amount(request.form, "mortgage", "Mortgage"),
                 _parse_required_amount(
-                    request.form, "forecast", "Yearly monthly forecast"
+                    request.form, "forecast", "Yearly monthly savings forecast"
                 ),
             )
             flash("Shared monthly budget defaults saved.", "success")
@@ -1057,7 +1124,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             opening_value = request.form.get("opening_balance", "").strip()
             opening = parse_amount(opening_value) if opening_value else 0
             forecast = _parse_required_amount(
-                request.form, "forecast", "Yearly monthly forecast"
+                request.form, "forecast", "Yearly monthly savings forecast"
             )
             save_year_settings(app.config["DATABASE_PATH"], year, opening, forecast)
             flash("Opening balance and this year's forecast saved.", "success")

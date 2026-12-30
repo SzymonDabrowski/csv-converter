@@ -144,11 +144,22 @@ forecast. Use the menu beside **Import** to change settings or edit multiple
 monthly overrides. In a month view, income and mortgage can also be edited
 from the summary. Blank overrides use the shared or yearly defaults.
 
-The initial forecast is 3,214 PLN per month. Future months use the forecast
-unless overridden; they continue to use it for budget and savings calculations.
-The monthly balance is income minus mortgage minus spending. Cumulative savings
-start from the year's opening amount and add each month's balance. The monthly
-balance table distinguishes actual and forecast values.
+The forecast is expected monthly savings, initially 3,214 PLN. A future month's
+balance equals its forecast, and its forecast spending is income minus mortgage
+minus that amount (negative if the forecast cannot be met). For the current and
+earlier months, the balance is income minus mortgage minus spending. The current
+month is marked **In progress** (hover over the label for details), because further spending will
+lower its savings. Cumulative savings start from the year's opening amount and
+add each month's balance. The monthly balance table distinguishes actual,
+in-progress, and forecast values.
+
+Turn on **Compare with forecast** in **Cumulative savings** to compare savings
+with the plan: the opening amount plus every month's forecast, using the current
+forecast settings. The plan is the same in the year and month views. The table
+shows its totals and, up to the current month, how far actual savings are ahead
+or behind. A month view highlights the selected month and states its position
+against the plan. The switch is off by default, remembered in the browser, and
+disabled while there is nothing to compare.
 
 ##### Views and charts
 

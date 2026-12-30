@@ -492,6 +492,18 @@ h3 {
   min-height: 2rem;
 }
 
+.period-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+
+.period-heading h2 {
+  margin-bottom: 0;
+}
+
 .income-edit-button[hidden],
 .income-edit-actions[hidden] {
   display: none;
@@ -1273,13 +1285,137 @@ h3 {
 
 .balance-point-target {
   fill: transparent;
-  cursor: pointer;
+}
+
+/* Translucent, because the column is drawn over the lines and dots. */
+.balance-point-target:hover,
+.balance-point-target:focus-visible {
+  fill: rgba(47, 148, 102, 0.1);
 }
 
 .balance-point-target:focus-visible {
   outline: none;
   stroke: #17231c;
   stroke-width: 1;
+}
+
+.forecast-total-line {
+  stroke: #d08a1e;
+  stroke-dasharray: 2 6;
+}
+
+.forecast-total-point {
+  fill: #d08a1e;
+}
+
+html:not(.show-savings-comparison) .savings-comparison-only,
+html.show-savings-comparison .savings-base-only {
+  display: none;
+}
+
+#cumulative-savings .section-heading {
+  flex-wrap: wrap;
+}
+
+.savings-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  margin-left: auto;
+}
+
+.savings-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.savings-legend span::before {
+  display: inline-block;
+  width: 1.25rem;
+  margin-right: 0.35rem;
+  border-top: 3px solid #2f9466;
+  vertical-align: middle;
+  content: "";
+}
+
+.savings-legend .legend-projected::before {
+  border-top: 3px dashed #4385bc;
+}
+
+.savings-legend .legend-forecast-total::before {
+  border-top: 3px dotted #d08a1e;
+}
+
+.savings-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #236d4b;
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.savings-switch input {
+  position: relative;
+  flex: none;
+  width: 2rem;
+  height: 1.1rem;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 1rem;
+  padding: 0;
+  background: #aebdb3;
+  appearance: none;
+  cursor: pointer;
+}
+
+.savings-switch input::after {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  transition: transform 0.15s;
+}
+
+.savings-switch input:checked {
+  background: #2f9466;
+}
+
+.savings-switch input:checked::after {
+  transform: translateX(0.9rem);
+}
+
+.savings-switch:has(input:disabled),
+.savings-switch input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.savings-standing {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.balance-month-label.selected {
+  fill: #17231c;
+  font-weight: 700;
+}
+
+.difference-ahead {
+  color: #236d4b;
+}
+
+.difference-behind {
+  color: #a5362d;
 }
 
 .chart-tooltip {
@@ -1960,6 +2096,17 @@ th {
 .duplicate {
   background: #fff1d6;
   color: #805309;
+}
+
+.in-progress-label {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+.subtle.in-progress-text {
+  color: #805309;
+  cursor: help;
 }
 
 .forecast {
