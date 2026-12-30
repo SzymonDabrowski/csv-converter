@@ -1,0 +1,1437 @@
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+document.addEventListener("click", (event) => {
+  const dismissButton = event.target.closest(".dismiss-message");
+  if (!dismissButton) {
+    return;
+  }
+  const message = dismissButton.closest(".message");
+  const messages = message.closest("#flash-messages");
+  message.remove();
+  if (!messages.querySelector(".message")) {
+    messages.remove();
+  }
+});
+
+document.querySelectorAll(".inline-income-form").forEach((form) => {
+  const edit = form.parentElement.querySelector(".income-edit-button");
+  const displays = form.querySelectorAll(".income-value-display");
+  const inputs = form.querySelectorAll(".income-value-input");
+  const actions = form.querySelector(".income-edit-actions");
+  const cancel = form.querySelector(".income-cancel-button");
+
+  function closeEditor() {
+    form.reset();
+    inputs.forEach((input) => {
+      input.hidden = true;
+      input.disabled = true;
+    });
+    displays.forEach((display) => { display.hidden = false; });
+    actions.hidden = true;
+    edit.hidden = false;
+    edit.focus();
+  }
+
+  edit.addEventListener("click", () => {
+    displays.forEach((display) => { display.hidden = true; });
+    inputs.forEach((input) => {
+      input.disabled = false;
+      input.hidden = false;
+    });
+    actions.hidden = false;
+    edit.hidden = true;
+    inputs[0].focus();
+    inputs[0].select();
+  });
+  cancel.addEventListener("click", closeEditor);
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      actions.hidden ||
+      event.defaultPrevented ||
+      document.querySelector("dialog[open]") ||
+      event.target.closest(".transaction-choice-dropdown[open]")
+    ) {
+      return;
+    }
+    event.preventDefault();
+    closeEditor();
+  });
+  form.addEventListener("submit", () => {
+    inputs.forEach((input) => {
+      if (input.dataset.inherited === "true" && input.value === input.defaultValue) {
+        input.value = "";
+      }
+    });
+  });
+});
+
+["import", "settings"].forEach((name) => {
+  const dialog = document.querySelector(`#${name}-dialog`);
+  if (!dialog) {
+    return;
+  }
+  document
+    .querySelector(`#open-${name}-dialog`)
+    .addEventListener("click", () => dialog.showModal());
+  document
+    .querySelector(`#close-${name}-dialog`)
+    .addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+});
+
+const settingsDialog = document.querySelector("#settings-dialog");
+if (settingsDialog) {
+  const menu = settingsDialog.querySelector("#settings-menu");
+  const back = settingsDialog.querySelector("#settings-back");
+  function showSettingsView(name) {
+    menu.hidden = Boolean(name);
+    back.hidden = !name;
+    settingsDialog.querySelectorAll("[data-settings-view]").forEach((view) => {
+      view.hidden = view.dataset.settingsView !== name;
+    });
+    settingsDialog.scrollTop = 0;
+  }
+  showSettingsView("");
+  document.querySelector("#open-settings-dialog").addEventListener("click", () => {
+    showSettingsView("");
+  });
+  menu.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-settings-target]");
+    if (button) {
+      showSettingsView(button.dataset.settingsTarget);
+      back.focus();
+    }
+  });
+  back.addEventListener("click", () => {
+    showSettingsView("");
+    menu.querySelector("button").focus();
+  });
+}
+
+function initializeMonthlyChart(section) {
+  const monthlyChartView = section.querySelector("#monthly-chart-view");
+  const monthlyChart = section.querySelector(".year-chart");
+  const priorityLegend = section.querySelector(".year-chart-legend");
+  const priorityButtons = priorityLegend.querySelectorAll(
+    ".chart-priority-legend-button",
+  );
+  const chartColumns = Array.from(monthlyChart.querySelectorAll(".chart-column"));
+  const columnSegments = new Map(
+    chartColumns.map((column) => {
+      const bar = column.querySelector(".chart-bar");
+      const segments = Array.from(
+        column.querySelectorAll(".chart-priority-highlight"),
+      );
+      segments.forEach((segment) => {
+        if (Number(segment.dataset.value) < 0) {
+          bar.appendChild(segment);
+        }
+      });
+      return [column, segments];
+    }),
+  );
+  let highlightedPriority = "";
+  const initialUrl = new URL(window.location.href);
+  const initialPriority = Array.from(priorityButtons).find(
+    (button) =>
+      button.dataset.priority === initialUrl.searchParams.get("chart_priority"),
+  );
+  if (initialUrl.searchParams.get("chart_view") === "all") {
+    monthlyChartView.value = "all";
+    highlightedPriority = initialPriority ? initialPriority.dataset.priority : "";
+  }
+
+  function updateMonthlyChart() {
+    const showPriorityBreakdown = monthlyChartView.value === "all";
+    const showAllPriorities = showPriorityBreakdown && !highlightedPriority;
+    const selectedPriority = showPriorityBreakdown ? highlightedPriority : "";
+    const chartUrl = new URL(window.location.href);
+    if (showPriorityBreakdown) {
+      chartUrl.searchParams.set("chart_view", "all");
+    } else {
+      chartUrl.searchParams.delete("chart_view");
+    }
+    if (selectedPriority) {
+      chartUrl.searchParams.set("chart_priority", selectedPriority);
+    } else {
+      chartUrl.searchParams.delete("chart_priority");
+    }
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${chartUrl.pathname}${chartUrl.search}${chartUrl.hash}`,
+    );
+    priorityLegend.hidden = !showPriorityBreakdown;
+    monthlyChart.classList.toggle("is-priority-stacked", showAllPriorities);
+    monthlyChart.classList.toggle(
+      "is-priority-highlighted",
+      Boolean(selectedPriority),
+    );
+    priorityButtons.forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.priority === selectedPriority),
+      );
+    });
+    chartColumns.forEach((column) => {
+      const segments = columnSegments.get(column);
+      const bar = column.querySelector(".chart-bar");
+      const stack = column.querySelector(".chart-priority-stack");
+      stack.style.height = "";
+      segments.forEach((segment) => {
+        segment.classList.remove("is-active", "is-negative");
+        segment.style.height = "";
+        segment.style.backgroundColor = "";
+        segment.style.bottom = "";
+        segment.style.top = "";
+      });
+
+      if (!showPriorityBreakdown) {
+        bar.style.height = `${column.dataset.totalHeight}px`;
+        column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+          column.classList.contains("forecast-column") ? " forecast" : ""
+        }`;
+        column.setAttribute("aria-label", column.dataset.chartTooltip);
+        return;
+      }
+
+      if (showAllPriorities) {
+        stack.style.height = `${column.dataset.positiveHeight}px`;
+        bar.style.height = `${
+          column.classList.contains("forecast-column")
+            ? column.dataset.totalHeight
+            : column.dataset.positiveHeight
+        }px`;
+        let positiveOffset = 0;
+        let negativeOffset = 0;
+        const positiveSegments = segments.filter(
+          (segment) => Number(segment.dataset.value) > 0,
+        );
+        const positiveTotal = positiveSegments.reduce(
+          (sum, segment) => sum + Number(segment.dataset.value), 0,
+        );
+        segments.forEach((segment) => {
+          const value = Number(segment.dataset.value);
+          if (value > 0) {
+            const height =
+              Number(column.dataset.positiveHeight) * value / positiveTotal;
+            segment.classList.add("is-active");
+            segment.style.height = `${height}px`;
+            segment.style.bottom = `${positiveOffset}px`;
+            segment.style.backgroundColor = segment.dataset.color;
+            positiveOffset += height;
+          } else if (value < 0) {
+            segment.classList.add("is-active", "is-negative");
+            segment.style.height = "5px";
+            segment.style.top = `calc(100% + ${negativeOffset}px)`;
+            segment.style.backgroundColor = segment.dataset.color;
+            negativeOffset += 5;
+          }
+        });
+        const forecast = column.classList.contains("forecast-column");
+        column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+          forecast ? " forecast\nActual priority breakdown:" : ""
+        }\n${segments
+          .map(
+            (segment) =>
+              `${segment.dataset.priority}: ${segment.dataset.amount}`,
+          )
+          .join("\n")}`;
+        column.setAttribute("aria-label", column.dataset.chartTooltip);
+        return;
+      }
+
+      bar.style.height = `${column.dataset.totalHeight}px`;
+      const highlight = segments.find(
+        (segment) => segment.dataset.priority === selectedPriority,
+      );
+      if (highlight && Number(highlight.dataset.value) !== 0) {
+        highlight.classList.add("is-active");
+        highlight.style.height = `${highlight.dataset.height}px`;
+        highlight.style.backgroundColor = highlight.dataset.color;
+        if (Number(highlight.dataset.value) < 0) {
+          highlight.classList.add("is-negative");
+        }
+      }
+      column.dataset.chartTooltip = `${column.dataset.month}: ${column.dataset.total}${
+        column.classList.contains("forecast-column") ? " forecast\nActual " : "\n"
+      }${selectedPriority}: ${
+        highlight ? highlight.dataset.amount : "0,00 zł"
+      }`;
+      column.setAttribute("aria-label", column.dataset.chartTooltip);
+    });
+  }
+
+  monthlyChartView.addEventListener("change", () => {
+    highlightedPriority = "";
+    updateMonthlyChart();
+  });
+  priorityButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      highlightedPriority =
+        highlightedPriority === button.dataset.priority
+          ? ""
+          : button.dataset.priority;
+      updateMonthlyChart();
+    });
+  });
+  updateMonthlyChart();
+}
+
+const monthlySpending = document.querySelector("#monthly-spending");
+if (monthlySpending) {
+  initializeMonthlyChart(monthlySpending);
+}
+
+let spendingChartResizeHandler;
+function initializeSpendingChart(section) {
+  if (spendingChartResizeHandler) {
+    window.removeEventListener("resize", spendingChartResizeHandler);
+    spendingChartResizeHandler = null;
+  }
+  const spendingChartPanel = section.querySelector(".priority-chart-panel");
+  if (!spendingChartPanel) {
+    return;
+  }
+  const chartDetail = spendingChartPanel.querySelector(".chart-hover-detail");
+  const chartTargets = spendingChartPanel.querySelectorAll(
+    "[data-chart-category]",
+  );
+  const priorityChart = spendingChartPanel.querySelector(".priority-chart");
+  const zeroLine = priorityChart.querySelector(".priority-chart-zero-line");
+
+  if (zeroLine) {
+    const chartTracks = priorityChart.querySelectorAll(".diverging-track");
+    const firstTrack = chartTracks[0];
+    const lastTrack = chartTracks[chartTracks.length - 1];
+    spendingChartResizeHandler = () => {
+      const chartBounds = priorityChart.getBoundingClientRect();
+      const firstTrackBounds = firstTrack.getBoundingClientRect();
+      const lastTrackBounds = lastTrack.getBoundingClientRect();
+      const zeroPosition = Number.parseFloat(
+        window
+          .getComputedStyle(firstTrack)
+          .getPropertyValue("--zero-position"),
+      );
+      zeroLine.style.left = `${
+        firstTrackBounds.left -
+        chartBounds.left +
+        (firstTrackBounds.width * zeroPosition) / 100
+      }px`;
+      zeroLine.style.top = `${firstTrackBounds.top - chartBounds.top}px`;
+      zeroLine.style.height = `${
+        lastTrackBounds.bottom - firstTrackBounds.top
+      }px`;
+    };
+
+    spendingChartResizeHandler();
+    window.addEventListener("resize", spendingChartResizeHandler);
+  }
+
+  function getChartTarget(target) {
+    return target instanceof Element
+      ? target.closest("[data-chart-category]")
+      : null;
+  }
+
+  function activateChartCategory(target) {
+    const category = target.dataset.chartCategory;
+    spendingChartPanel.classList.add("is-category-highlighted");
+    chartTargets.forEach((chartTarget) => {
+      chartTarget.classList.toggle(
+        "is-active",
+        chartTarget.dataset.chartCategory === category,
+      );
+    });
+    chartDetail.textContent = target.dataset.chartDetail;
+  }
+
+  function clearChartCategory() {
+    spendingChartPanel.classList.remove("is-category-highlighted");
+    chartTargets.forEach((chartTarget) =>
+      chartTarget.classList.remove("is-active"),
+    );
+    chartDetail.textContent = "";
+  }
+
+  function handleChartExit(event) {
+    const currentTarget = getChartTarget(event.target);
+    if (!currentTarget) {
+      return;
+    }
+    const nextTarget = getChartTarget(event.relatedTarget);
+    if (
+      nextTarget &&
+      nextTarget.dataset.chartCategory ===
+        currentTarget.dataset.chartCategory
+    ) {
+      return;
+    }
+    if (nextTarget) {
+      activateChartCategory(nextTarget);
+    } else {
+      clearChartCategory();
+    }
+  }
+
+  spendingChartPanel.addEventListener("pointerover", (event) => {
+    const target = getChartTarget(event.target);
+    if (target) {
+      activateChartCategory(target);
+    }
+  });
+  spendingChartPanel.addEventListener("pointerout", handleChartExit);
+  spendingChartPanel.addEventListener("focusin", (event) => {
+    const target = getChartTarget(event.target);
+    if (target) {
+      activateChartCategory(target);
+    }
+  });
+  spendingChartPanel.addEventListener("focusout", handleChartExit);
+}
+
+const spendingBreakdown = document.querySelector("#spending-breakdown");
+if (spendingBreakdown) {
+  initializeSpendingChart(spendingBreakdown);
+}
+
+function getTooltipTarget(target) {
+  return target instanceof Element
+    ? target.closest("[data-chart-tooltip]")
+    : null;
+}
+
+function showChartTooltip(event) {
+  const target = getTooltipTarget(event.target);
+  if (!target) {
+    return;
+  }
+  const tooltip = document.querySelector("#chart-tooltip");
+  tooltip.textContent = target.dataset.chartTooltip;
+  tooltip.hidden = false;
+  const bounds = target.getBoundingClientRect();
+  const x = event.type.startsWith("pointer") ? event.clientX : bounds.left;
+  const y = event.type.startsWith("pointer") ? event.clientY : bounds.top;
+  const tooltipBounds = tooltip.getBoundingClientRect();
+  tooltip.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - tooltipBounds.width - 8))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(y + 12, window.innerHeight - tooltipBounds.height - 8))}px`;
+  if (target.classList.contains("balance-point-target")) {
+    document.querySelector("#savings-hover-detail").textContent =
+      target.dataset.chartTooltip;
+  }
+}
+
+function hideChartTooltip(event) {
+  const target = getTooltipTarget(event.target);
+  if (!target || target === getTooltipTarget(event.relatedTarget)) {
+    return;
+  }
+  document.querySelector("#chart-tooltip").hidden = true;
+  if (target.classList.contains("balance-point-target")) {
+    document.querySelector("#savings-hover-detail").textContent =
+      "Hover over or focus a month to see its value.";
+  }
+}
+
+document.addEventListener("pointerover", showChartTooltip);
+document.addEventListener("pointermove", showChartTooltip);
+document.addEventListener("pointerout", hideChartTooltip);
+document.addEventListener("focusin", showChartTooltip);
+document.addEventListener("focusout", hideChartTooltip);
+
+function createCompletionCell(row, message) {
+  const cell = document.createElement("td");
+  cell.className = "review-completion-cell";
+  cell.colSpan = row.cells.length;
+  const status = document.createElement("span");
+  status.className = "review-completion-message";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.textContent = message;
+  cell.append(status);
+  return cell;
+}
+
+async function collapseRow(row, message, scrollPosition) {
+  row.replaceChildren(createCompletionCell(row, message));
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  await delay(reducedMotion ? 0 : 900);
+  row.classList.add("review-row-collapsing");
+  await delay(reducedMotion ? 0 : 600);
+  row.remove();
+  requestAnimationFrame(() => window.scrollTo(0, scrollPosition));
+}
+
+async function finishReviewRow(form, message, scrollPosition) {
+  const row = form.closest("tr");
+  const reviewSection = form.closest("#ambiguous-review");
+  const pendingBadge = reviewSection.querySelector(".section-heading .badge");
+  const pendingCount = Number.parseInt(pendingBadge.textContent, 10) - 1;
+  pendingBadge.textContent = `${Math.max(0, pendingCount)} pending`;
+
+  await collapseRow(row, message, scrollPosition);
+  if (pendingCount === 0) {
+    reviewSection.remove();
+  }
+}
+
+function openTransactionFilterPanels(root) {
+  return Array.from(
+    root.querySelectorAll(".transaction-filter-panel:not([hidden])"),
+    (panel) => panel.id,
+  );
+}
+
+function updateTransactionChoiceSummary(dropdown) {
+  const count = dropdown.querySelectorAll("input[type='checkbox']:checked").length;
+  const name = dropdown.dataset.choiceName;
+  dropdown.querySelector("summary").textContent = count
+    ? `${count} ${count === 1 ? dropdown.dataset.choiceSingular : name} selected`
+    : `Select ${name}`;
+}
+
+const transactionAmountValues = new WeakMap();
+
+function initializeTransactionFilterControls(root, openPanels) {
+  const toolbar = root.querySelector(".transaction-filter-toolbar");
+  if (!toolbar) {
+    return;
+  }
+  toolbar.hidden = false;
+  toolbar.querySelectorAll(".transaction-filter-toggle").forEach((button) => {
+    const panel = root.querySelector(`#${button.getAttribute("aria-controls")}`);
+    const open = openPanels.includes(panel.id);
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  });
+  root.querySelectorAll(".transaction-date-calendar").forEach((calendar) => {
+    calendar.hidden = typeof calendar.querySelector("input").showPicker !== "function";
+  });
+  root.querySelectorAll(".transaction-choice-dropdown")
+    .forEach(updateTransactionChoiceSummary);
+  root.querySelectorAll(".transaction-amount-field input").forEach((input) => {
+    transactionAmountValues.set(input, input.value);
+  });
+}
+
+function updateDashboardSections(refreshedDocument, selectors) {
+  selectors.forEach((selector) => {
+    const currentSection = document.querySelector(selector);
+    const refreshedSection = refreshedDocument.querySelector(selector);
+    if (currentSection && refreshedSection) {
+      if (
+        (selector === "#transactions" || selector === "#transaction-pages") &&
+        paginationController
+      ) {
+        paginationController.abort();
+      }
+      if (selector === "#transactions" || selector === "#transaction-pages") {
+        initializeTransactionFilterControls(
+          refreshedSection, openTransactionFilterPanels(currentSection),
+        );
+      }
+      currentSection.replaceWith(refreshedSection);
+      if (selector === "#monthly-spending") {
+        initializeMonthlyChart(refreshedSection);
+      } else if (selector === "#spending-breakdown") {
+        initializeSpendingChart(refreshedSection);
+      }
+    } else if (currentSection) {
+      currentSection.remove();
+    } else if (selector === "#flash-messages" && refreshedSection) {
+      document.querySelector(".page-heading").after(refreshedSection);
+    }
+  });
+}
+
+let paginationController = null;
+initializeTransactionFilterControls(document, []);
+
+async function loadTransactionPage(url, anchorSelector, pushHistory, focusSelector) {
+  if (paginationController) {
+    paginationController.abort();
+  }
+  const controller = new AbortController();
+  paginationController = controller;
+  const pages = document.querySelector("#transaction-pages");
+  const errorMessage = document.querySelector(".transaction-page-error");
+  pages.before(errorMessage);
+  pages.setAttribute("aria-busy", "true");
+  errorMessage.hidden = true;
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      const errorDocument = new DOMParser().parseFromString(
+        await response.text(), "text/html",
+      );
+      const detail = errorDocument.querySelector("p");
+      throw new Error(
+        detail ? detail.textContent : "Could not load transactions. Please try again.",
+      );
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await response.text(),
+      "text/html",
+    );
+    const refreshedPages = refreshedDocument.querySelector("#transaction-pages");
+    if (!refreshedPages) {
+      throw new Error("Could not load transactions. Please try again.");
+    }
+    if (controller.signal.aborted || !pages.isConnected) {
+      return;
+    }
+    initializeTransactionFilterControls(
+      refreshedPages, openTransactionFilterPanels(pages),
+    );
+    const oldAnchor = pages.querySelector(anchorSelector) || pages;
+    const oldTop = oldAnchor.getBoundingClientRect().top;
+    pages.replaceWith(refreshedPages);
+    const newAnchor = refreshedPages.querySelector(anchorSelector) || refreshedPages;
+    window.scrollBy(0, newAnchor.getBoundingClientRect().top - oldTop);
+    if (pushHistory) {
+      window.history.pushState(window.history.state, "", url);
+    }
+    const status = refreshedPages.querySelector(".transaction-pagination .subtle");
+    const pageLabel = refreshedPages.querySelector(".transaction-page-links span");
+    document.querySelector("#transaction-page-announcement").textContent = [
+      status.textContent.trim(),
+      pageLabel ? pageLabel.textContent.trim() : "",
+    ].filter(Boolean).join(". ");
+    if (focusSelector) {
+      const focusTarget =
+        refreshedPages.querySelector(focusSelector) ||
+        refreshedPages.querySelector(".transaction-page-links a") ||
+        refreshedPages.querySelector("select[name='per_page']");
+      if (focusTarget) {
+        focusTarget.focus({ preventScroll: true });
+      }
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      errorMessage.textContent = error.message ||
+        "Could not load transactions. Please try again or reload the page.";
+      const anchor = pages.querySelector(anchorSelector);
+      if (anchor) {
+        anchor.before(errorMessage);
+      }
+      errorMessage.hidden = false;
+    }
+  } finally {
+    if (paginationController === controller) {
+      paginationController = null;
+      if (pages.isConnected) {
+        pages.removeAttribute("aria-busy");
+      }
+    }
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".transaction-page-links a");
+  if (
+    !link || event.defaultPrevented || event.button !== 0 ||
+    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  const url = new URL(link.href);
+  const label = link.textContent.trim();
+  const focusSelector = label === "Next"
+    ? ".transaction-page-links a:last-child"
+    : ".transaction-page-links a:first-child";
+  loadTransactionPage(url, ".transaction-page-links", true, focusSelector);
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest("form.transaction-filter-panel");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const url = new URL(form.action);
+  url.search = new URLSearchParams(new FormData(form)).toString();
+  const apply = event.submitter && event.submitter.dataset.filterApply === "sorting"
+    ? "sorting" : "filters";
+  loadTransactionPage(
+    url, ".transaction-filters", true, `[data-filter-apply='${apply}']`,
+  );
+});
+
+document.addEventListener("input", (event) => {
+  const input = event.target.closest(".transaction-amount-field input");
+  if (!input) {
+    return;
+  }
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const normalized = input.value.replace(/\./g, ",");
+  const feedback = input.closest(".transaction-amount-group")
+    .querySelector(".transaction-amount-feedback");
+  if (!/^-?(?:[0-9]+(?:,[0-9]{0,2})?)?$/.test(normalized)) {
+    input.value = transactionAmountValues.get(input);
+    const position = Math.min(start, input.value.length);
+    input.setSelectionRange(position, position);
+    input.classList.add("transaction-amount-rejected");
+    feedback.textContent =
+      "Use digits, one comma, and at most two decimal places. A leading minus sign is allowed.";
+    return;
+  }
+  if (input.value !== normalized) {
+    input.value = normalized;
+    input.setSelectionRange(start, end);
+  }
+  transactionAmountValues.set(input, input.value);
+  input.classList.remove("transaction-amount-rejected");
+  feedback.textContent = "";
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".transaction-date-calendar button");
+  if (!button) {
+    return;
+  }
+  const calendar = button.closest(".transaction-date-calendar");
+  const picker = calendar.querySelector("input");
+  const value = calendar.parentElement.querySelector("input[type='text']").value;
+  const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
+  picker.value = parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : "";
+  try {
+    picker.showPicker();
+  } catch (error) {
+    const feedback = document.querySelector(".transaction-page-error");
+    feedback.textContent = "Could not open the calendar. Enter the date as dd.mm.yyyy.";
+    feedback.hidden = false;
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const checkbox = event.target.closest(".transaction-choice-dropdown input[type='checkbox']");
+  if (checkbox) {
+    updateTransactionChoiceSummary(checkbox.closest(".transaction-choice-dropdown"));
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const current = event.target.closest(".transaction-choice-dropdown");
+  document.querySelectorAll(".transaction-choice-dropdown[open]").forEach((dropdown) => {
+    if (dropdown !== current) {
+      dropdown.open = false;
+    }
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  const dropdown = event.target.closest(".transaction-choice-dropdown[open]");
+  if (dropdown) {
+    dropdown.open = false;
+    dropdown.querySelector("summary").focus();
+    event.preventDefault();
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const picker = event.target.closest(".transaction-date-calendar input");
+  if (!picker) {
+    return;
+  }
+  const parts = picker.value.split("-");
+  picker.closest(".transaction-date-field").querySelector("input[type='text']").value =
+    parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : "";
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".transaction-filter-toggle");
+  if (!button) {
+    return;
+  }
+  const panel = document.getElementById(button.getAttribute("aria-controls"));
+  const shouldOpen = panel.hidden;
+  button.closest(".transaction-filter-toolbar")
+    .querySelectorAll(".transaction-filter-toggle")
+    .forEach((toggle) => {
+      document.getElementById(toggle.getAttribute("aria-controls")).hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    });
+  if (shouldOpen) {
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".transaction-filter-actions a");
+  if (
+    !link || event.defaultPrevented || event.button !== 0 ||
+    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  loadTransactionPage(
+    new URL(link.href), ".transaction-filters", true,
+    "[data-filter-apply='filters']",
+  );
+});
+
+let transactionPageSizeRequest = null;
+
+async function applyTransactionPageSize(select) {
+  const pending = transactionPageSizeRequest;
+  if (select.value === select.dataset.applied) {
+    if (pending && pending.select === select && paginationController === pending.controller) {
+      pending.controller.abort();
+    }
+    return;
+  }
+  if (
+    pending && pending.select === select && pending.value === select.value &&
+    paginationController === pending.controller && !pending.controller.signal.aborted
+  ) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("per_page", select.value);
+  const request = loadTransactionPage(
+    url, ".transaction-pagination", true, ".transaction-pagination select",
+  );
+  const current = {
+    select, value: select.value, controller: paginationController,
+  };
+  transactionPageSizeRequest = current;
+  try {
+    await request;
+  } finally {
+    if (transactionPageSizeRequest === current) {
+      transactionPageSizeRequest = null;
+      if (select.isConnected) {
+        select.value = select.dataset.applied;
+      }
+    }
+  }
+}
+
+document.addEventListener("change", (event) => {
+  const select = event.target.closest(".transaction-pagination select[name='per_page']");
+  if (select) {
+    applyTransactionPageSize(select);
+  }
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest(".transaction-pagination form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  applyTransactionPageSize(form.querySelector("select[name='per_page']"));
+});
+
+window.addEventListener("popstate", () => {
+  if (document.querySelector("#transaction-pages")) {
+    loadTransactionPage(
+      new URL(window.location.href), ".transaction-page-links", false, null,
+    );
+  }
+});
+
+function updateClassifiedDashboard(refreshedDocument) {
+  updateDashboardSections(refreshedDocument, [
+    "#financial-summary",
+    "#monthly-spending",
+    "#spending-breakdown",
+    "#cumulative-savings",
+    "#transactions",
+    "#flash-messages",
+  ]);
+}
+
+function updateRecoverySection(refreshedDocument) {
+  const openIds = Array.from(
+    document.querySelectorAll("#data-recovery details[open]"),
+    (details) => details.id,
+  );
+  // DOMParser activates noscript form controls in the refreshed fragment.
+  refreshedDocument.querySelectorAll("#data-recovery noscript").forEach((item) => {
+    item.remove();
+  });
+  updateDashboardSections(refreshedDocument, ["#data-recovery"]);
+  openIds.forEach((id) => {
+    const details = document.getElementById(id);
+    if (details) {
+      details.open = true;
+    }
+  });
+}
+
+function showDuplicateGroup(dialog, index) {
+  const groups = Array.from(dialog.querySelectorAll(".duplicate-group-form"));
+  const selected = Math.max(0, Math.min(index, groups.length - 1));
+  groups.forEach((group, groupIndex) => {
+    group.hidden = groupIndex !== selected;
+  });
+  dialog.querySelector(".duplicate-group-position").textContent =
+    `Group ${selected + 1} of ${groups.length}`;
+  dialog.querySelector("[data-duplicate-navigation='-1']").disabled = selected === 0;
+  dialog.querySelector("[data-duplicate-navigation='1']").disabled =
+    selected === groups.length - 1;
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("#open-duplicate-dialog")) {
+    document.querySelector("#duplicate-dialog").showModal();
+  } else if (event.target.closest("#close-duplicate-dialog")) {
+    document.querySelector("#duplicate-dialog").close();
+  } else {
+    const navigation = event.target.closest("[data-duplicate-navigation]");
+    if (navigation) {
+      const dialog = navigation.closest("dialog");
+      const groups = Array.from(dialog.querySelectorAll(".duplicate-group-form"));
+      const current = groups.findIndex((group) => !group.hidden);
+      showDuplicateGroup(dialog, current + Number(navigation.dataset.duplicateNavigation));
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".duplicate-group-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const data = new FormData(form);
+  const removedCount = data.getAll("member_id").length - data.getAll("keep_id").length;
+  if (removedCount) {
+    if (!window.confirm(`Remove ${removedCount} transaction(s)? You can restore them in settings.`)) {
+      return;
+    }
+    data.set("remove_confirmed", "yes");
+  }
+
+  const dialog = form.closest("dialog");
+  const feedback = form.querySelector(".review-error");
+  const choices = new Map(
+    Array.from(dialog.querySelectorAll("input[name='keep_id']")).map(
+      (input) => [input.value, input.checked],
+    ),
+  );
+  const groupIndex = Array.from(dialog.querySelectorAll(".duplicate-group-form"))
+    .indexOf(form);
+  const controls = Array.from(dialog.querySelectorAll(".duplicate-group-form button, .duplicate-group-form input[type='checkbox']"));
+  controls.forEach((control) => { control.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not review this group.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (
+      !refreshedDocument.querySelector("#duplicate-review-area") ||
+      !refreshedDocument.querySelector("#transaction-pages")
+    ) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    dialog.close();
+    updateDashboardSections(refreshedDocument, [
+      "#financial-summary",
+      "#monthly-spending",
+      "#spending-breakdown",
+      "#cumulative-savings",
+      "#transactions .section-heading",
+      "#duplicate-review-area",
+      "#transaction-pages",
+    ]);
+    updateRecoverySection(refreshedDocument);
+    document.querySelector("#duplicate-review-status").textContent =
+      "Duplicate group reviewed.";
+    const refreshedDialog = document.querySelector("#duplicate-dialog");
+    if (refreshedDialog) {
+      refreshedDialog.querySelectorAll("input[name='keep_id']").forEach((input) => {
+        if (choices.has(input.value)) {
+          input.checked = choices.get(input.value);
+        }
+      });
+      showDuplicateGroup(refreshedDialog, groupIndex);
+      refreshedDialog.showModal();
+    }
+  } catch (error) {
+    feedback.textContent = saved
+      ? "Decision saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!saved) {
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".recovery-action-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const data = new FormData(form);
+  const action = data.get("action");
+  if (action === "delete") {
+    if (!window.confirm("Permanently delete the selected removed transaction(s)? This cannot be undone.")) {
+      return;
+    }
+    data.set("delete_confirmed", "yes");
+  }
+  const section = form.closest("#data-recovery");
+  const feedback = section.querySelector(".recovery-feedback");
+  const buttons = Array.from(section.querySelectorAll(".recovery-action-form button"));
+  const scrollPosition = window.scrollY;
+  buttons.forEach((button) => { button.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.getAttribute("action"), {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    saved = response.ok;
+    if (!(response.headers.get("content-type") || "").includes("application/json")) {
+      throw new Error(`Could not update removed transactions (HTTP ${response.status}).`);
+    }
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(
+        result.error || `Could not update removed transactions (HTTP ${response.status}).`,
+      );
+    }
+    if (typeof result.message !== "string") {
+      throw new Error("Invalid recovery response.");
+    }
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (
+      !refreshedDocument.querySelector("#data-recovery") ||
+      !refreshedDocument.querySelector("#transaction-pages")
+    ) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    updateDashboardSections(refreshedDocument, [
+      "#financial-summary",
+      "#monthly-spending",
+      "#spending-breakdown",
+      "#cumulative-savings",
+      "#transactions .section-heading",
+      "#duplicate-review-area",
+      "#transaction-pages",
+    ]);
+    updateRecoverySection(refreshedDocument);
+    const updatedFeedback = document.querySelector("#data-recovery .recovery-feedback");
+    updatedFeedback.textContent = result.message;
+    updatedFeedback.hidden = false;
+    requestAnimationFrame(() => window.scrollTo(0, scrollPosition));
+  } catch (error) {
+    const currentFeedback =
+      document.querySelector("#data-recovery .recovery-feedback") || feedback;
+    currentFeedback.textContent = saved
+      ? "Decision saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    currentFeedback.classList.add("error");
+    currentFeedback.hidden = false;
+    if (!saved) {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  }
+});
+
+function dashboardError(refreshedDocument, fallback) {
+  const message = refreshedDocument.querySelector(
+    "#flash-messages .message.error",
+  );
+  return message ? message.textContent : fallback;
+}
+
+function updateBulkReviewControls(section) {
+  const checkboxes = Array.from(section.querySelectorAll(".ambiguous-select"));
+  const selected = checkboxes.filter((checkbox) => checkbox.checked);
+  const selectAll = section.querySelector("#select-all-ambiguous");
+  const count = section.querySelector("#bulk-review-count");
+
+  count.textContent = `${selected.length} selected`;
+  selectAll.checked = checkboxes.length > 0 && selected.length === checkboxes.length;
+  selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+  section
+    .querySelectorAll("[data-bulk-action]")
+    .forEach((button) => {
+      button.disabled = selected.length === 0;
+    });
+}
+
+function showBulkReviewFeedback(section, message, isError = false) {
+  const feedback = section.querySelector("#bulk-review-feedback");
+  feedback.textContent = message;
+  feedback.classList.toggle("error", isError);
+  feedback.hidden = false;
+}
+
+function updateBulkFieldHighlight(field) {
+  const missing = !field.value;
+  field.classList.toggle("bulk-review-missing", missing);
+  if (missing) {
+    field.setAttribute("aria-invalid", "true");
+  } else {
+    field.removeAttribute("aria-invalid");
+  }
+  return missing;
+}
+
+function highlightMissingReviewFields(row) {
+  return Array.from(row.querySelectorAll(".classify-form select")).filter(
+    updateBulkFieldHighlight,
+  );
+}
+
+function focusReviewField(field) {
+  field.focus();
+  field.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth",
+    block: "center",
+  });
+}
+
+function clearBulkFieldHighlights(row) {
+  row
+    .querySelectorAll(".classify-form select.bulk-review-missing")
+    .forEach((field) => {
+      field.classList.remove("bulk-review-missing");
+      field.removeAttribute("aria-invalid");
+    });
+}
+
+async function submitBulkAmbiguousReview(button) {
+  const section = button.closest("#ambiguous-review");
+  const action = button.dataset.bulkAction;
+  const selectedRows = Array.from(
+    section.querySelectorAll(".ambiguous-select:checked"),
+  ).map((checkbox) => checkbox.closest("tr"));
+  let rowsToResolve = selectedRows;
+  let incompleteCount = 0;
+  let decisions = selectedRows.map((row) => ({
+    id: row.querySelector(".ambiguous-select").value,
+  }));
+
+  if (action === "classify") {
+    const missingFields = selectedRows.flatMap(highlightMissingReviewFields);
+    decisions = selectedRows.map((row) => {
+      const categoryField = row.querySelector(
+        ".classify-form [name='category']",
+      );
+      const priorityField = row.querySelector(
+        ".classify-form [name='priority']",
+      );
+      return {
+        id: row.querySelector(".ambiguous-select").value,
+        category: categoryField.value,
+        priority: priorityField.value,
+      };
+    });
+    const readyDecisions = decisions.filter(
+      (decision) => decision.category && decision.priority,
+    );
+    incompleteCount = decisions.length - readyDecisions.length;
+    if (missingFields.length) {
+      focusReviewField(missingFields[0]);
+    }
+    if (readyDecisions.length === 0) {
+      showBulkReviewFeedback(
+        section,
+        "Choose a category and priority for at least one selected row.",
+        true,
+      );
+      return;
+    }
+    decisions = readyDecisions;
+    const readyIds = new Set(readyDecisions.map((decision) => decision.id));
+    rowsToResolve = selectedRows.filter((row) =>
+      readyIds.has(row.querySelector(".ambiguous-select").value),
+    );
+  }
+
+  const scrollPosition = window.scrollY;
+  const toolbarButtons = Array.from(
+    section.querySelectorAll("[data-bulk-action]"),
+  );
+  const selectAll = section.querySelector("#select-all-ambiguous");
+  const disabledStates = [
+    ...toolbarButtons.map((control) => [control, control.disabled]),
+    [selectAll, selectAll.disabled],
+    ...rowsToResolve.flatMap((row) =>
+      Array.from(row.querySelectorAll("button, input, select")).map(
+        (control) => [control, control.disabled],
+      ),
+    ),
+  ];
+  disabledStates.forEach(([control]) => {
+    control.disabled = true;
+  });
+
+  try {
+    const response = await fetch(button.dataset.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, decisions }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not review selected transactions.");
+    }
+
+    const resolvedIds = new Set(result.resolved_ids);
+    const resolvedRows = rowsToResolve.filter((row) =>
+      resolvedIds.has(row.querySelector(".ambiguous-select").value),
+    );
+    if (resolvedRows.length !== rowsToResolve.length) {
+      throw new Error("Some selected transactions were not updated.");
+    }
+
+    let refreshError = null;
+    if (action === "classify") {
+      try {
+        const dashboardResponse = await fetch(window.location.href);
+        if (!dashboardResponse.ok) {
+          throw new Error("Dashboard refresh failed.");
+        }
+        const refreshedDocument = new DOMParser().parseFromString(
+          await dashboardResponse.text(),
+          "text/html",
+        );
+        updateClassifiedDashboard(refreshedDocument);
+      } catch (error) {
+        refreshError = error;
+      }
+    }
+
+    const pendingBadge = section.querySelector(".section-heading .badge");
+    const pendingCount = Number.parseInt(pendingBadge.textContent, 10);
+    const remainingCount = Math.max(0, pendingCount - resolvedRows.length);
+    pendingBadge.textContent = `${remainingCount} pending`;
+
+    const actionLabel = action === "ignore" ? "ignored" : "accepted";
+    let message = `${resolvedRows.length} selected transaction(s) ${actionLabel}.`;
+    if (incompleteCount) {
+      message += ` ${incompleteCount} row(s) remain pending; choose both category and priority to accept them.`;
+    }
+    if (refreshError) {
+      message += " Reload the page to refresh dashboard totals.";
+    }
+    showBulkReviewFeedback(section, message, Boolean(refreshError));
+
+    const completionMessage =
+      action === "ignore"
+        ? "Ambiguous transaction marked ignored."
+        : "Ambiguous transaction classified and added.";
+    await Promise.all(
+      resolvedRows.map((row) =>
+        collapseRow(row, completionMessage, scrollPosition),
+      ),
+    );
+    disabledStates.forEach(([control, wasDisabled]) => {
+      control.disabled = wasDisabled;
+    });
+    if (remainingCount === 0) {
+      section.remove();
+    } else {
+      updateBulkReviewControls(section);
+    }
+  } catch (error) {
+    showBulkReviewFeedback(section, error.message, true);
+    disabledStates.forEach(([control, wasDisabled]) => {
+      control.disabled = wasDisabled;
+    });
+  }
+}
+
+const ambiguousReviewSection = document.querySelector("#ambiguous-review");
+if (ambiguousReviewSection) {
+  updateBulkReviewControls(ambiguousReviewSection);
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.id === "show-empty-categories") {
+    const showEmpty = event.target.checked;
+    document
+      .querySelectorAll(
+        "#spending-breakdown [data-empty-category='true']",
+      )
+      .forEach((category) => {
+        category.hidden = !showEmpty;
+      });
+    return;
+  }
+
+  const section = event.target.closest("#ambiguous-review");
+  if (!section) {
+    return;
+  }
+  if (event.target.id === "select-all-ambiguous") {
+    section.querySelectorAll(".ambiguous-select").forEach((checkbox) => {
+      checkbox.checked = event.target.checked;
+      if (!event.target.checked) {
+        clearBulkFieldHighlights(checkbox.closest("tr"));
+      }
+    });
+  }
+  if (event.target.matches(".classify-form select")) {
+    updateBulkFieldHighlight(event.target);
+    const form = event.target.closest(".classify-form");
+    const missingFields = Array.from(
+      form.querySelectorAll("select"),
+    ).filter((field) => !field.value);
+    if (missingFields.length === 0) {
+      const feedback = form.querySelector(".review-error");
+      feedback.hidden = true;
+      feedback.textContent = "";
+    }
+  }
+  if (event.target.matches(".ambiguous-select") && !event.target.checked) {
+    clearBulkFieldHighlights(event.target.closest("tr"));
+  }
+  if (
+    event.target.id === "select-all-ambiguous" ||
+    event.target.matches(".ambiguous-select")
+  ) {
+    updateBulkReviewControls(section);
+  }
+});
+
+document.addEventListener("click", async (event) => {
+  const classifyButton = event.target.closest(
+    "form.classify-form button[type='submit'], button[type='submit'][form^='classify-form-']",
+  );
+  if (classifyButton) {
+    const form = classifyButton.form;
+    const missingFields = highlightMissingReviewFields(
+      classifyButton.closest("tr"),
+    );
+    const feedback = form.querySelector(".review-error");
+    if (missingFields.length) {
+      event.preventDefault();
+      feedback.textContent =
+        "Choose both a category and priority before adding this transaction.";
+      feedback.hidden = false;
+      focusReviewField(missingFields[0]);
+      return;
+    }
+    feedback.hidden = true;
+    feedback.textContent = "";
+    return;
+  }
+
+  const button = event.target.closest("[data-bulk-action]");
+  if (!button) {
+    return;
+  }
+  await submitBulkAmbiguousReview(button);
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(
+    "form.ignore-form, form.classify-form",
+  );
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+
+  event.preventDefault();
+  const isIgnore = form.classList.contains("ignore-form");
+  const button =
+    event.submitter || form.querySelector('button[type="submit"]');
+  const feedback = form.querySelector(".review-error");
+  const scrollPosition = window.scrollY;
+  const completionMessage = isIgnore
+    ? "Ambiguous transaction marked ignored."
+    : "Ambiguous transaction classified and added.";
+  button.disabled = true;
+  if (feedback) {
+    feedback.hidden = true;
+  }
+
+  try {
+    const response = await fetch(form.getAttribute("action"), {
+      method: "POST",
+      body: new FormData(form),
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+
+    if (isIgnore) {
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Could not update this transaction.");
+      }
+      await finishReviewRow(form, completionMessage, scrollPosition);
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error("Could not update this transaction.");
+    }
+
+    const refreshedDocument = new DOMParser().parseFromString(
+      await response.text(),
+      "text/html",
+    );
+    const rowId = form.closest("tr").id;
+    if (refreshedDocument.getElementById(rowId)) {
+      throw new Error(
+        dashboardError(
+          refreshedDocument,
+          "Could not update this transaction.",
+        ),
+      );
+    }
+
+    const rowRemoval = finishReviewRow(form, completionMessage, scrollPosition);
+    updateClassifiedDashboard(refreshedDocument);
+    await rowRemoval;
+  } catch (error) {
+    if (feedback) {
+      feedback.textContent = error.message;
+      feedback.hidden = false;
+    } else {
+      throw error;
+    }
+    button.disabled = false;
+  }
+});
