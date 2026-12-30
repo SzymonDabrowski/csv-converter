@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import tempfile
@@ -17,6 +18,8 @@ from dashboard.finance import (
 )
 from dashboard.store import (
     ConverterImportSummary,
+    clear_imported_data,
+    duplicate_recovery_revision,
     import_converter_outputs,
     import_normalized_csv,
     list_duplicate_groups,
@@ -38,6 +41,126 @@ class DashboardWebTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_bulk_delete_snapshot_includes_all_filtered_pages(self):
+        rows = "".join(
+            "01.02.2026\tJedzenie\tEssential\t1,00\tMatch {}\n".format(number)
+            for number in range(27)
+        )
+        import_normalized_csv(
+            self.database_path,
+            rows + "01.02.2026\tJedzenie\tEssential\t2,00\tOther\n",
+            "bank.csv",
+        )
+        page = self.client.get("/?year=2026&month=2&filter_description=Match")
+        match = re.search(
+            rb'<script type="application/json" class="transaction-selection-snapshot">(.*?)</script>',
+            page.data,
+        )
+        snapshot = json.loads(match.group(1))
+        selected = snapshot["transactions"]
+        self.assertEqual(len(selected), 27)
+        self.assertEqual(
+            len(re.findall(rb'class="transaction-select-row"', page.data)), 25
+        )
+        self.assertEqual(
+            self.client.post(
+                "/transactions/delete-bulk", json={"transactions": selected}
+            ).status_code,
+            400,
+        )
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, **snapshot},
+        )
+        self.assertEqual(response.get_json(), {"deleted": 27})
+        remaining = list_transactions(self.database_path, 2026)
+        self.assertEqual([item.description for item in remaining], ["Other"])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+
+    def test_bulk_delete_rejects_locks_stale_and_invalid_input(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tOpen\n"
+            "01.03.2026\tJedzenie\tEssential\t2,00\tLocked\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        selection = [[str(item.id), item.fingerprint] for item in transactions]
+        revision = str(duplicate_recovery_revision(self.database_path))
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "3", "action": "complete"},
+        )
+        locked_page = self.client.get("/?year=2026&month=3").get_data(as_text=True)
+        self.assertRegex(
+            locked_page,
+            r'class="secondary-button transaction-select-matching"[^>]*disabled',
+        )
+        self.assertRegex(locked_page, r'class="transaction-select-page"[^>]*disabled')
+        self.assertRegex(locked_page, r'class="transaction-select-row"[^>]*disabled')
+        self.assertRegex(locked_page, r'class="transaction-selection-count"[^>]*hidden')
+        year_page = self.client.get("/?year=2026").get_data(as_text=True)
+        self.assertRegex(
+            year_page,
+            r'class="secondary-button transaction-select-matching"(?![^>]*disabled)',
+        )
+        self.assertRegex(
+            year_page, r'class="transaction-selection-count"(?![^>]*hidden)'
+        )
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, "transactions": selection, "revision": revision},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("No transactions deleted.", response.get_json()["error"])
+        self.assertIn("2026-03", response.get_json()["error"])
+        stale = [[selection[0][0], "stale"], selection[1]]
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, "transactions": stale, "revision": revision},
+        )
+        self.assertEqual(response.status_code, 409)
+        for invalid in (
+            [],
+            [["bad", "x"]],
+            [[True, "x"]],
+            [selection[0], selection[0]],
+        ):
+            response = self.client.post(
+                "/transactions/delete-bulk",
+                json={"confirm": True, "transactions": invalid, "revision": revision},
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(list_transactions(self.database_path, 2026), transactions)
+        self.client.post(
+            "/period/complete", data={"year": "2026", "action": "complete"}
+        )
+        locked_year = self.client.get("/?year=2026").get_data(as_text=True)
+        self.assertRegex(
+            locked_year,
+            r'class="secondary-button transaction-select-matching"[^>]*disabled',
+        )
+        self.assertRegex(locked_year, r'class="transaction-selection-count"[^>]*hidden')
+
+    def test_bulk_delete_rejects_reused_ids_with_identical_fingerprints(self):
+        row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        revision = str(duplicate_recovery_revision(self.database_path))
+        clear_imported_data(self.database_path)
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        self.assertEqual(list_transactions(self.database_path, 2026)[0], transaction)
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={
+                "confirm": True,
+                "transactions": [[str(transaction.id), transaction.fingerprint]],
+                "revision": revision,
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
 
     def test_delete_requires_confirmation_and_permanently_removes_transaction(self):
         import_normalized_csv(

@@ -538,11 +538,26 @@ function updateTransactionChoiceSummary(dropdown) {
 }
 
 const transactionAmountValues = new WeakMap();
+const selectedTransactions = new Map();
+let allMatchingSelected = false;
 
 function initializeTransactionFilterControls(root, openPanels) {
   if (root !== document) {
     // DOMParser activates no-JavaScript form controls in refreshed fragments.
     root.querySelectorAll("noscript").forEach((item) => item.remove());
+  }
+  selectedTransactions.clear();
+  allMatchingSelected = false;
+  const pages = root.id === "transaction-pages"
+    ? root : root.querySelector("#transaction-pages");
+  if (pages) {
+    const bulkToolbar = pages.querySelector(".transaction-bulk-toolbar");
+    if (bulkToolbar) {
+      bulkToolbar.hidden = false;
+      pages.querySelectorAll(".transaction-selection-cell").forEach((cell) => {
+        cell.hidden = false;
+      });
+    }
   }
   const toolbar = root.querySelector(".transaction-filter-toolbar");
   if (!toolbar) {
@@ -1119,6 +1134,164 @@ document.addEventListener("click", (event) => {
     row.hidden = true;
     row.previousElementSibling.hidden = false;
     row.previousElementSibling.querySelector(".transaction-edit-open").focus();
+  }
+});
+
+function updateTransactionSelection() {
+  const pages = document.querySelector("#transaction-pages");
+  const toolbar = pages.querySelector(".transaction-bulk-toolbar");
+  if (!toolbar) {
+    return;
+  }
+  const locked = toolbar.dataset.periodLocked === "true";
+  const rows = Array.from(pages.querySelectorAll(".transaction-select-row"));
+  rows.forEach((row) => { row.checked = selectedTransactions.has(row.value); });
+  const selectedOnPage = rows.filter((row) => row.checked).length;
+  const selectPage = pages.querySelector(".transaction-select-page");
+  selectPage.checked = selectedOnPage === rows.length && rows.length > 0;
+  selectPage.indeterminate = selectedOnPage > 0 && selectedOnPage < rows.length;
+  toolbar.querySelector(".transaction-selection-count").textContent =
+    `${selectedTransactions.size} selected`;
+  const matchingCount = Number(toolbar.dataset.matchingCount);
+  if (!selectedTransactions.size) {
+    allMatchingSelected = false;
+  } else if (selectedTransactions.size === matchingCount) {
+    allMatchingSelected = true;
+  }
+  toolbar.querySelector(".transaction-select-matching").textContent = allMatchingSelected
+    ? "Unselect all" : `Select all ${matchingCount} matching`;
+  toolbar.querySelector(".transaction-clear-selection").hidden =
+    !selectedTransactions.size || allMatchingSelected;
+  toolbar.querySelector(".transaction-clear-selection").disabled = locked;
+  toolbar.querySelector(".transaction-delete-selected").disabled =
+    locked || !selectedTransactions.size;
+}
+
+document.addEventListener("change", (event) => {
+  const row = event.target.closest(".transaction-select-row");
+  const selectPage = event.target.closest(".transaction-select-page");
+  if (row) {
+    if (row.checked) {
+      selectedTransactions.set(row.value, row.dataset.fingerprint);
+    } else {
+      selectedTransactions.delete(row.value);
+    }
+  } else if (selectPage) {
+    document.querySelectorAll("#transaction-pages .transaction-select-row").forEach((item) => {
+      if (selectPage.checked) {
+        selectedTransactions.set(item.value, item.dataset.fingerprint);
+      } else {
+        selectedTransactions.delete(item.value);
+      }
+    });
+  } else {
+    return;
+  }
+  updateTransactionSelection();
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest(
+    ".transaction-select-matching, .transaction-clear-selection, .transaction-delete-selected",
+  );
+  if (!button) {
+    return;
+  }
+  const pages = button.closest("#transaction-pages");
+  if (button.classList.contains("transaction-clear-selection")) {
+    selectedTransactions.clear();
+    allMatchingSelected = false;
+    updateTransactionSelection();
+    return;
+  }
+  if (button.classList.contains("transaction-select-matching")) {
+    if (allMatchingSelected) {
+      selectedTransactions.clear();
+      allMatchingSelected = false;
+    } else {
+      JSON.parse(pages.querySelector(".transaction-selection-snapshot").textContent)
+        .transactions.forEach(([id, fingerprint]) => { selectedTransactions.set(id, fingerprint); });
+      allMatchingSelected = true;
+    }
+    updateTransactionSelection();
+    return;
+  }
+  if (
+    document.querySelector(
+      ".transaction-edit-row:not([hidden]), .manual-transaction[open], .income-edit-actions:not([hidden])",
+    ) &&
+    !window.confirm("Deleting will discard an edit or manual entry in progress. Continue?")
+  ) {
+    return;
+  }
+  const transactions = Array.from(selectedTransactions);
+  if (!transactions.length || !window.confirm(
+    `Permanently delete ${transactions.length} selected transaction(s)? ` +
+    "This cannot be undone. You will need to reimport them or add them manually to replace them.",
+  )) {
+    return;
+  }
+  const controls = Array.from(
+    pages.querySelectorAll(".transaction-bulk-toolbar button, .transaction-select-row, .transaction-select-page"),
+    (control) => [control, control.disabled],
+  );
+  const feedback = document.querySelector(".transaction-page-error");
+  feedback.hidden = true;
+  controls.forEach(([control]) => { control.disabled = true; });
+  let deleted = false;
+  let rejected = false;
+  try {
+    const response = await fetch(button.closest(".transaction-bulk-toolbar").dataset.deleteUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        confirm: true,
+        transactions,
+        revision: JSON.parse(pages.querySelector(".transaction-selection-snapshot").textContent)
+          .revision,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      rejected = response.status >= 400 && response.status < 500;
+      throw new Error(result.error || "Could not delete the selected transactions.");
+    }
+    deleted = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const oldTop = pages.getBoundingClientRect().top;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    const refreshedPages = document.querySelector("#transaction-pages");
+    window.scrollBy(0, refreshedPages.getBoundingClientRect().top - oldTop);
+    document.querySelector("#transaction-page-announcement").textContent =
+      `${result.deleted} transaction(s) permanently deleted.`;
+    document.querySelector("#transactions h2").focus({ preventScroll: true });
+  } catch (error) {
+    const currentFeedback = feedback.isConnected
+      ? feedback : document.querySelector(".transaction-page-error");
+    currentFeedback.textContent = deleted
+      ? "Transactions deleted, but the dashboard could not refresh. Reload the page."
+      : rejected
+        ? error.message
+        : "Could not confirm whether transactions were deleted. Reload the page before trying again.";
+    currentFeedback.hidden = false;
+    if (rejected && pages.isConnected) {
+      controls.forEach(([control, wasDisabled]) => { control.disabled = wasDisabled; });
+    } else if (!rejected) {
+      const currentButton = document.querySelector(".transaction-delete-selected");
+      if (currentButton) {
+        currentButton.disabled = true;
+      }
+    }
   }
 });
 
