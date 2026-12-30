@@ -134,11 +134,13 @@ body {
 }
 
 .period-picker {
+  flex-wrap: wrap;
   align-items: center;
 }
 
 .period-control {
   display: inline-flex;
+  flex: none;
   overflow: hidden;
   border: 1px solid #cbd7ce;
   border-radius: 0.45rem;
@@ -2073,6 +2075,22 @@ footer {
 
   .period-picker {
     width: 100%;
+  }
+
+  .period-control {
+    flex: 1 1 14.25rem;
+    max-width: 15.75rem;
+  }
+
+  .period-control select[name="month"] {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+  }
+
+  .period-control select[name="year"],
+  .period-control button {
+    flex: none;
   }
 
   .period-picker label {
