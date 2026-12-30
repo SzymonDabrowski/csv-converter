@@ -1354,6 +1354,10 @@ h3 {
   min-width: 0;
 }
 
+.manual-transaction-add {
+  width: 100%;
+}
+
 .manual-transaction-remove {
   width: 2.45rem;
   padding: 0;
