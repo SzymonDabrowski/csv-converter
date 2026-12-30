@@ -681,6 +681,31 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b"Row 2: Choose a valid transaction category.", response.data)
         self.assertEqual(list_transactions(self.database_path, 2026), [])
 
+    def test_async_manual_transactions_report_success_and_atomic_errors(self):
+        data = {
+            "year": "2026",
+            "month": "11",
+            "transaction_date": ["2026-11-20", "2026-12-01"],
+            "category": ["Jedzenie", "Invalid"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        response = self.client.post("/transactions/add", data=data, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Row 2:", response.get_json()["error"])
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+        data["category"][1] = "Transport"
+        response = self.client.post("/transactions/add", data=data, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"message": "2 transactions added."})
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+        self.assertNotIn(
+            b"transactions added.", self.client.get("/?year=2026&month=11").data
+        )
+
     def test_manual_transaction_rejects_invalid_category(self):
         response = self.client.post(
             "/transactions/add",
