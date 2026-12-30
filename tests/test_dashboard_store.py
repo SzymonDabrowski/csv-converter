@@ -12,6 +12,7 @@ from dashboard.finance import (
 )
 from dashboard.store import (
     DuplicateReviewConflict,
+    SCHEMA,
     add_manual_transaction,
     clear_imported_data,
     connect,
@@ -26,6 +27,7 @@ from dashboard.store import (
     resolve_duplicate_candidate,
     resolve_duplicate_group,
     resolve_removed_duplicates,
+    update_transaction,
 )
 
 
@@ -96,6 +98,168 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertEqual(len(transactions), 2)
         self.assertTrue(all(item.duplicate_candidate for item in transactions))
         self.assertEqual(transactions[1].description, "Shop")
+
+    def test_edit_reimport_review_and_restore_preserve_original_fingerprint(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        original = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            original.id,
+            original.fingerprint,
+            "2027-01-03",
+            "Transport",
+            "Nice to have",
+            -250,
+            "Edited",
+        )
+        edited = list_transactions(self.database_path, 2027)[0]
+        self.assertEqual(edited.id, original.id)
+        self.assertEqual(edited.amount_minor, -250)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+        import_normalized_csv(self.database_path, row, "again.csv")
+        group = list_duplicate_groups(self.database_path, 2026, 11)[0]
+        self.assertEqual(
+            {item.description for item in group.transactions}, {"Shop", "Edited"}
+        )
+        self.assertEqual(len(list_duplicate_groups(self.database_path, 2027, 1)), 1)
+        ids = [item.id for item in group.transactions]
+        resolve_duplicate_group(
+            self.database_path,
+            group.fingerprint,
+            ids,
+            [item.id for item in group.transactions if item.description == "Shop"],
+            True,
+            group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        resolve_removed_duplicates(
+            self.database_path, removed.id, None, "restore", False
+        )
+        restored_group = list_duplicate_groups(self.database_path, 2026)[0]
+        self.assertEqual(
+            {item.description for item in restored_group.transactions},
+            {"Shop", "Edited"},
+        )
+
+    def test_edit_detects_current_matches_and_rejects_stale_saves(self):
+        add_manual_transaction(
+            self.database_path, "2026-11-20", "Jedzenie", "Essential", 100, "First"
+        )
+        add_manual_transaction(
+            self.database_path, "2026-11-20", "Jedzenie", "Essential", 200, "Second"
+        )
+        first, second = list_transactions(self.database_path, 2026)
+        update_transaction(
+            self.database_path,
+            second.id,
+            second.fingerprint,
+            first.transaction_date,
+            first.category,
+            first.priority,
+            first.amount_minor,
+            first.description,
+        )
+        self.assertTrue(
+            all(
+                item.duplicate_candidate
+                for item in list_transactions(self.database_path, 2026)
+            )
+        )
+        with self.assertRaises(DuplicateReviewConflict):
+            update_transaction(
+                self.database_path,
+                second.id,
+                second.fingerprint,
+                "2026-11-20",
+                "Jedzenie",
+                "Essential",
+                300,
+                "Stale",
+            )
+        self.assertEqual(
+            len(list_duplicate_groups(self.database_path, 2026)[0].transactions), 2
+        )
+
+    def test_edit_rejects_duplicate_review_opened_before_the_edit(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        member_ids = [item.id for item in group.transactions]
+        transaction = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            transaction.id,
+            transaction.fingerprint,
+            transaction.transaction_date,
+            transaction.category,
+            transaction.priority,
+            transaction.amount_minor,
+            "Edited",
+        )
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_duplicate_group(
+                self.database_path,
+                group.fingerprint,
+                member_ids,
+                member_ids[:1],
+                True,
+                group.recovery_revision,
+            )
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_migrates_existing_transaction_and_recovery_fingerprints(self):
+        connection = sqlite3.connect(self.database_path)
+        try:
+            connection.executescript(
+                SCHEMA.replace("    original_fingerprint TEXT,\n", "")
+            )
+            connection.execute(
+                "INSERT INTO transactions (transaction_date, category, priority, amount_minor, "
+                "description, fingerprint, source_file) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "2026-11-20",
+                    "Jedzenie",
+                    "Essential",
+                    100,
+                    "Shop",
+                    "legacy",
+                    "bank.csv",
+                ),
+            )
+            connection.execute(
+                "INSERT INTO removed_duplicate_transactions "
+                "(id, removal_id, transaction_date, category, priority, amount_minor, "
+                "description, fingerprint, source_file, imported_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "removed",
+                    "group",
+                    "2026-11-20",
+                    "Jedzenie",
+                    "Essential",
+                    100,
+                    "Shop",
+                    "legacy",
+                    "bank.csv",
+                    "2026-11-20",
+                ),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        connection = connect(self.database_path)
+        try:
+            for table in ("transactions", "removed_duplicate_transactions"):
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT original_fingerprint FROM " + table
+                    ).fetchone()[0],
+                    "legacy",
+                )
+        finally:
+            connection.close()
 
     def test_keep_marks_only_selected_duplicate_candidate_as_reviewed(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"

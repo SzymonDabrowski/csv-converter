@@ -509,7 +509,8 @@ h3 {
   display: none;
 }
 
-.income-edit-button {
+.income-edit-button,
+.transaction-edit-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -521,12 +522,14 @@ h3 {
   color: #718078;
 }
 
-.income-edit-button:hover {
+.income-edit-button:hover,
+.transaction-edit-open:hover {
   background: #f3f6f3;
   color: #173c2c;
 }
 
-.income-edit-button svg {
+.income-edit-button svg,
+.transaction-edit-open svg {
   width: 1rem;
   height: 1rem;
 }
@@ -1525,6 +1528,42 @@ html.show-savings-comparison .savings-base-only {
   margin-top: 0.9rem;
   padding-top: 0.9rem;
   border-top: 1px solid #edf1ed;
+}
+
+.transaction-table {
+  table-layout: fixed;
+  min-width: 1000px;
+}
+
+.transaction-table th:nth-child(1) { width: 140px; }
+.transaction-table th:nth-child(2) { width: 140px; }
+.transaction-table th:nth-child(3) { width: 155px; }
+.transaction-table th:nth-child(4) { width: 135px; }
+.transaction-table th:nth-child(6) { width: 165px; }
+
+.transaction-table tbody td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.transaction-table td.numeric {
+  white-space: normal;
+}
+
+.transaction-table td:last-child {
+  text-align: center;
+}
+
+.transaction-edit-row input,
+.transaction-edit-row select {
+  min-width: 0;
+  width: 100%;
+}
+
+.transaction-edit-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
 }
 
 @media (min-width: 901px) {

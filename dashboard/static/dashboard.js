@@ -1002,6 +1002,99 @@ function updateClassifiedDashboard(refreshedDocument) {
   ]);
 }
 
+function resetTransactionEdit(row) {
+  row.querySelector("form").reset();
+  const amount = row.querySelector(".transaction-amount-field input");
+  transactionAmountValues.set(amount, amount.value);
+  amount.classList.remove("transaction-amount-rejected");
+  row.querySelector(".transaction-amount-feedback").textContent = "";
+  row.querySelector(".review-error").hidden = true;
+}
+
+document.addEventListener("click", (event) => {
+  const open = event.target.closest(".transaction-edit-open");
+  if (open) {
+    const active = document.querySelector(".transaction-edit-row:not([hidden])");
+    if (active) {
+      if (!window.confirm("Discard the current transaction edit?")) {
+        return;
+      }
+      resetTransactionEdit(active);
+      active.hidden = true;
+      active.previousElementSibling.hidden = false;
+    }
+    const row = open.closest("tr");
+    row.hidden = true;
+    row.nextElementSibling.hidden = false;
+    row.nextElementSibling.querySelector("input").focus();
+    return;
+  }
+  const cancel = event.target.closest(".transaction-edit-cancel");
+  if (cancel) {
+    const row = cancel.closest("tr");
+    resetTransactionEdit(row);
+    row.hidden = true;
+    row.previousElementSibling.hidden = false;
+    row.previousElementSibling.querySelector(".transaction-edit-open").focus();
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".transaction-edit-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const row = form.closest("tr");
+  const feedback = form.querySelector(".review-error");
+  const controls = Array.from(row.querySelectorAll("input, select, button"));
+  const data = new FormData(form);
+  controls.forEach((control) => { control.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not update this transaction.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const rowId = row.previousElementSibling.id;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    document.querySelector("#transaction-page-announcement").textContent =
+      "Transaction updated.";
+    const updatedRow = document.getElementById(rowId);
+    if (updatedRow) {
+      updatedRow.querySelector(".transaction-edit-open").focus();
+    } else {
+      document.querySelector("#transactions h2").focus();
+    }
+  } catch (error) {
+    feedback.textContent = saved
+      ? "Transaction saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!saved) {
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+});
+
 function updateRecoverySection(refreshedDocument) {
   const openIds = Array.from(
     document.querySelectorAll("#data-recovery details[open]"),
