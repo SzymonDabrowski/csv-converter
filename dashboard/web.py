@@ -38,6 +38,7 @@ from dashboard.store import (
     completed_periods,
     completed_period_years,
     count_imported_transactions,
+    delete_transaction,
     list_duplicate_groups,
     list_pending_ambiguous,
     list_removed_duplicates,
@@ -989,6 +990,29 @@ def create_app(database_path: Optional[str] = None) -> Flask:
         if is_async:
             return jsonify(status="saved")
         flash("Transaction updated.", "success")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/<int:transaction_id>/delete")
+    def remove_transaction(transaction_id: int):
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        try:
+            if request.form.get("confirm") != "yes":
+                raise ValueError("Confirm permanent deletion before deleting.")
+            delete_transaction(
+                app.config["DATABASE_PATH"],
+                transaction_id,
+                request.form.get("fingerprint", ""),
+            )
+        except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+        if is_async:
+            return jsonify(status="deleted")
+        flash("Transaction permanently deleted.", "success")
         return redirect(_dashboard_url(request.form))
 
     @app.post("/ambiguous/bulk")

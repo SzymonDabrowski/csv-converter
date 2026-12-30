@@ -1294,6 +1294,39 @@ def update_transaction(
         connection.close()
 
 
+def delete_transaction(
+    database_path: str, transaction_id: int, expected_fingerprint: str
+) -> None:
+    """Permanently delete a transaction and update its duplicate group."""
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT fingerprint, transaction_date FROM transactions WHERE id = ?",
+                (transaction_id,),
+            ).fetchone()
+            if row is None or row["fingerprint"] != expected_fingerprint:
+                raise DuplicateReviewConflict(
+                    "This transaction has changed or was removed. Reload the page."
+                )
+            group = next(
+                group
+                for group in _duplicate_components(connection)
+                if any(item["id"] == transaction_id for item in group)
+            )
+            require_open_dates(connection, [item["transaction_date"] for item in group])
+            connection.execute(
+                "DELETE FROM transactions WHERE id = ?", (transaction_id,)
+            )
+            _clear_isolated_candidates(connection, {item["id"] for item in group})
+            connection.execute(
+                "UPDATE duplicate_recovery_revision SET revision = revision + 1 WHERE id = 1"
+            )
+    finally:
+        connection.close()
+
+
 def _transaction_date_bounds(year: int, month: Optional[int]) -> Tuple[str, str]:
     if month is None:
         return "{}-01-01".format(year), "{}-01-01".format(year + 1)

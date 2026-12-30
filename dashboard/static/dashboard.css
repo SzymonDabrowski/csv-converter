@@ -511,7 +511,8 @@ h3 {
 }
 
 .income-edit-button,
-.transaction-edit-open {
+.transaction-edit-open,
+.transaction-delete-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -530,15 +531,34 @@ h3 {
 }
 
 .income-edit-button svg,
-.transaction-edit-open svg {
+.transaction-edit-open svg,
+.transaction-delete-button svg {
   width: 1rem;
   height: 1rem;
 }
 
 .income-edit-button:disabled,
-.transaction-edit-open:disabled {
+.transaction-edit-open:disabled,
+.transaction-delete-button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.transaction-row-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.transaction-delete-button:hover {
+  background: #fff1ef;
+  color: #a93630;
+}
+
+.transaction-delete-form noscript label {
+  display: block;
+  text-align: left;
 }
 
 .period-completion {
