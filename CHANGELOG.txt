@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.7] - 2026-12-30
+
+### Added
+
+- Add a local finance dashboard with SQLite storage and original bank CSV
+  imports through the converter.
+- Provide year and month views, spending charts, category and priority totals,
+  and transaction filtering, sorting, pagination, and manual entry.
+- Support salary and mortgage defaults, monthly overrides, opening balances,
+  spending forecasts, and cumulative savings calculations.
+- Add review for ambiguous transactions and possible duplicates, including
+  recovery of removed duplicate transactions.
+
+### Changed
+
+- Preserve all copies of raw rows repeated within a file during dashboard batch
+  conversion; retain the converter's default CLI deduplication.
+- Update dashboard usage documentation and expand automated tests.
+
 ## [0.0.6] - 2026-12-24
 
 ### Fixed
