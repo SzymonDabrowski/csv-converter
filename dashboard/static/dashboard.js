@@ -460,8 +460,9 @@ function showChartTooltip(event) {
   tooltip.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - tooltipBounds.width - 8))}px`;
   tooltip.style.top = `${Math.max(8, Math.min(y + 12, window.innerHeight - tooltipBounds.height - 8))}px`;
   if (target.classList.contains("balance-point-target")) {
+    // The line under the chart has room for one row only.
     document.querySelector("#savings-hover-detail").textContent =
-      target.dataset.chartTooltip;
+      target.dataset.chartTooltip.replace("\n", " - ").replace(/\n/g, ", ");
   }
 }
 

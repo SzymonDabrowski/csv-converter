@@ -258,7 +258,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="balance-gridline"', response.data)
         self.assertIn(b'class="balance-axis-label"', response.data)
         self.assertIn(b'id="savings-hover-detail"', response.data)
-        self.assertIn(b'data-chart-tooltip="Jan:', response.data)
+        self.assertIn(b'data-chart-tooltip="January\n', response.data)
         self.assertIn(b'class="balance-point-target"', response.data)
         self.assertIn(b'<text x="0"', response.data)
         self.assertIn(b"Forecast", response.data)
@@ -275,7 +275,7 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn("800,00 zł", january)
         self.assertIn("+700,00 zł", january)
         self.assertIn(
-            "Jan: actual 1 500,00 zł, plan 800,00 zł, difference +700,00 zł",
+            "January\nActual: 1 500,00 zł\nPlan: 800,00 zł\nDifference: +700,00 zł",
             page,
         )
 
@@ -298,7 +298,7 @@ class DashboardWebTests(unittest.TestCase):
         january = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
 
         self.assertIn(">-</td>", january)
-        self.assertIn("Jan: projected ", page)
+        self.assertIn("January\nProjected: ", page)
         self.assertRegex(page, r'id="savings-comparison-toggle"[^>]* disabled')
 
     def test_savings_chart_scale_tracks_balances_without_forcing_zero(self):

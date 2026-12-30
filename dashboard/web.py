@@ -252,16 +252,21 @@ def _savings_chart(
         x = plot_left + (plot_right - plot_left) * index / (len(year_details) - 1)
         balance = summary.annual_total_minor
         if compare:
-            label = "{}: {} {}".format(
-                month,
-                "projected" if summary.is_forecast else "actual",
-                _format_minor(balance),
-            )
-            label += ", plan {}".format(_format_minor(summary.forecast_total_minor))
+            lines = [
+                MONTH_NAMES[index],
+                "{}: {}".format(
+                    "Projected" if summary.is_forecast else "Actual",
+                    _format_minor(balance),
+                ),
+                "Plan: {}".format(_format_minor(summary.forecast_total_minor)),
+            ]
             if not summary.is_forecast:
-                label += ", difference {}".format(
-                    _format_difference(balance - summary.forecast_total_minor)
+                lines.append(
+                    "Difference: {}".format(
+                        _format_difference(balance - summary.forecast_total_minor)
+                    )
                 )
+            label = "\n".join(lines)
             forecast_total_points.append(
                 {
                     "x": x,
@@ -270,10 +275,10 @@ def _savings_chart(
                 }
             )
         else:
-            label = "{}: {}{}".format(
-                month,
+            label = "{}\n{}: {}".format(
+                MONTH_NAMES[index],
+                "Forecast" if summary.is_forecast else "Savings",
                 _format_minor(balance),
-                " forecast" if summary.is_forecast else "",
             )
         points.append(
             {
