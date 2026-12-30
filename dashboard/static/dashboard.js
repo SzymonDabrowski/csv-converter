@@ -864,7 +864,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest(".transaction-filter-actions a");
+  const link = event.target.closest(".transaction-filter-actions a, .transaction-filter-clear");
   if (
     !link || event.defaultPrevented || event.button !== 0 ||
     event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
@@ -874,7 +874,9 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   loadTransactionPage(
     new URL(link.href), ".transaction-filters", true,
-    "[data-filter-apply='filters']",
+    link.dataset.clear
+      ? `[aria-controls='${link.dataset.clear}']`
+      : "[data-filter-apply='filters']",
   );
 });
 

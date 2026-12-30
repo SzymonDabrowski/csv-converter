@@ -679,6 +679,18 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             filtered_transaction_count=filtered_transaction_count,
             transaction_filters=transaction_filters,
             transaction_query=transaction_query,
+            clear_sort_url=url_for(
+                "index",
+                year=year,
+                month=month,
+                per_page=page_size,
+                page=1,
+                **{
+                    field: value
+                    for field, value in transaction_query.items()
+                    if field not in ("sort_by", "sort_order")
+                },
+            ),
             selected_categories=selected_categories,
             selected_priorities=selected_priorities,
             transaction_filters_active=bool(selected_categories or selected_priorities)

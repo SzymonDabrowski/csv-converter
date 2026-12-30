@@ -670,6 +670,12 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn(b">Shop 02</td>", table)
         self.assertIn(b"filter_category=Jedzenie", table)
         self.assertIn(b"sort_order=desc", table)
+        clear_sort = re.search(
+            rb'href="([^"]*)" data-clear="transaction-sort', table
+        ).group(1)
+        self.assertIn(b"filter_category=Jedzenie", clear_sort)
+        self.assertNotIn(b"sort_", clear_sort)
+        self.assertIn(b'data-clear="transaction-filter-fields"', table)
         query["page"] = 2
         second = self.client.get("/", query_string=query)
         table = second.data.split(b'id="transaction-pages"', 1)[1]

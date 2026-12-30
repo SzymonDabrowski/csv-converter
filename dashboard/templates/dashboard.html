@@ -642,9 +642,27 @@
         <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
         <div id="transaction-pages">
         <div class="transaction-filters">
+          {% set clear_filters_url = url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) %}
+          {% set clear_icon %}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>{% endset %}
           <div class="transaction-filter-toolbar" hidden>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">Filters{% if transaction_filters_active %} (active){% endif %}</button>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">Sorting{% if transaction_sort_active %} (active){% endif %}</button>
+            <span class="transaction-filter-item">
+              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z"></path></svg>
+                Filters{% if transaction_filters_active %} (active){% endif %}
+              </button>
+              {% if transaction_filters_active %}
+                <a class="transaction-filter-clear" href="{{ clear_filters_url }}" data-clear="transaction-filter-fields" aria-label="Clear filters" title="Clear filters">{{ clear_icon }}</a>
+              {% endif %}
+            </span>
+            <span class="transaction-filter-item">
+              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10m-2.5-2.5L11 13l2.5-2.5"></path></svg>
+                Sorting{% if transaction_sort_active %} (active){% endif %}
+              </button>
+              {% if transaction_sort_active %}
+                <a class="transaction-filter-clear" href="{{ clear_sort_url }}" data-clear="transaction-sort-fields" aria-label="Clear sorting" title="Clear sorting">{{ clear_icon }}</a>
+              {% endif %}
+            </span>
           </div>
           <form class="transaction-filter-panel" id="transaction-filter-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction filters">
           <input type="hidden" name="year" value="{{ year }}">
@@ -716,7 +734,7 @@
           <p class="subtle transaction-filter-note">Leave categories or priorities unchecked to include all.</p>
           <div class="transaction-filter-actions">
             <button type="submit" data-filter-apply="filters">Apply filters</button>
-            <a class="secondary-button" href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) }}">Clear filters</a>
+            <a class="secondary-button" href="{{ clear_filters_url }}">Clear filters</a>
           </div>
           </form>
           <form class="transaction-filter-panel" id="transaction-sort-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction sorting">

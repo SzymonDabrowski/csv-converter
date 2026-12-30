@@ -1410,16 +1410,44 @@ h3 {
   border-radius: 0.45rem;
 }
 
+.transaction-filter-item {
+  display: inline-flex;
+}
+
+.transaction-filter-item + .transaction-filter-item {
+  border-left: 1px solid #cbd7ce;
+}
+
 .transaction-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   border: 0;
   border-radius: 0.4rem;
 }
 
-.transaction-filter-toggle + .transaction-filter-toggle {
-  border-left: 1px solid #cbd7ce;
+.transaction-filter-toggle svg,
+.transaction-filter-clear svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
 }
 
-.transaction-filter-toggle[aria-expanded="true"] {
+.transaction-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.6rem;
+  border-radius: 0.4rem;
+  color: #52635a;
+}
+
+.transaction-filter-clear:hover {
+  background: #e4f2e9;
+  color: #16583b;
+}
+
+.transaction-filter-toggle[aria-expanded="true"],
+.transaction-filter-toggle[aria-expanded="true"] + .transaction-filter-clear {
   background: #e4f2e9;
   color: #16583b;
 }
