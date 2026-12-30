@@ -55,6 +55,13 @@ CREATE TABLE IF NOT EXISTS duplicate_recovery_revision (
 );
 INSERT OR IGNORE INTO duplicate_recovery_revision (id, revision) VALUES (1, 0);
 
+-- A deleted row's SQLite ID can be reused by a later transaction.
+CREATE TRIGGER IF NOT EXISTS transaction_deletion_revision
+AFTER DELETE ON transactions
+BEGIN
+    UPDATE duplicate_recovery_revision SET revision = revision + 1 WHERE id = 1;
+END;
+
 CREATE TABLE IF NOT EXISTS ambiguous_transactions (
     id TEXT PRIMARY KEY,
     transaction_date TEXT NOT NULL,
@@ -1298,31 +1305,81 @@ def delete_transaction(
     database_path: str, transaction_id: int, expected_fingerprint: str
 ) -> None:
     """Permanently delete a transaction and update its duplicate group."""
+    delete_transactions(database_path, [(transaction_id, expected_fingerprint)])
+
+
+def delete_transactions(
+    database_path: str,
+    expected: Sequence[Tuple[int, str]],
+    expected_revision: Optional[int] = None,
+) -> None:
+    """Permanently delete selected transactions atomically."""
+    if not expected or any(
+        not isinstance(item, (list, tuple))
+        or len(item) != 2
+        or type(item[0]) is not int
+        or not 1 <= item[0] <= 9223372036854775807
+        or not isinstance(item[1], str)
+        or not item[1]
+        for item in expected
+    ):
+        raise ValueError("Select valid transactions to delete.")
+    selected = dict(expected)
+    if len(selected) != len(expected):
+        raise ValueError("Select each transaction only once.")
     connection = connect(database_path)
     try:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT fingerprint, transaction_date FROM transactions WHERE id = ?",
-                (transaction_id,),
-            ).fetchone()
-            if row is None or row["fingerprint"] != expected_fingerprint:
+            if (
+                expected_revision is not None
+                and expected_revision
+                != connection.execute(
+                    "SELECT revision FROM duplicate_recovery_revision WHERE id = 1"
+                ).fetchone()["revision"]
+            ):
                 raise DuplicateReviewConflict(
-                    "This transaction has changed or was removed. Reload the page."
+                    "Transactions have changed or were removed. Reload the page."
                 )
-            group = next(
+            groups = _duplicate_components(connection)
+            affected = [
                 group
-                for group in _duplicate_components(connection)
-                if any(item["id"] == transaction_id for item in group)
+                for group in groups
+                if any(item["id"] in selected for item in group)
+            ]
+            selected_rows = {
+                item["id"]: item["fingerprint"]
+                for group in affected
+                for item in group
+                if item["id"] in selected
+            }
+            if selected_rows != selected:
+                raise DuplicateReviewConflict(
+                    "A selected transaction has changed or was removed. Reload the page."
+                )
+            require_open_dates(
+                connection,
+                [item["transaction_date"] for group in affected for item in group],
             )
-            require_open_dates(connection, [item["transaction_date"] for item in group])
-            connection.execute(
-                "DELETE FROM transactions WHERE id = ?", (transaction_id,)
+            connection.executemany(
+                "DELETE FROM transactions WHERE id = ?", ((item,) for item in selected)
             )
-            _clear_isolated_candidates(connection, {item["id"] for item in group})
+            _clear_isolated_candidates(
+                connection, {item["id"] for group in affected for item in group}
+            )
             connection.execute(
                 "UPDATE duplicate_recovery_revision SET revision = revision + 1 WHERE id = 1"
             )
+    finally:
+        connection.close()
+
+
+def duplicate_recovery_revision(database_path: str) -> int:
+    connection = connect(database_path)
+    try:
+        return connection.execute(
+            "SELECT revision FROM duplicate_recovery_revision WHERE id = 1"
+        ).fetchone()["revision"]
     finally:
         connection.close()
 

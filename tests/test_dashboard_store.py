@@ -20,6 +20,7 @@ from dashboard.store import (
     completed_periods,
     connect,
     delete_transaction,
+    delete_transactions,
     import_converter_outputs,
     import_normalized_csv,
     list_duplicate_groups,
@@ -43,6 +44,48 @@ class DashboardStoreTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_bulk_delete_is_permanent_and_updates_affected_duplicate_groups(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(
+            self.database_path,
+            row * 2 + "21.11.2026\tTransport\tEssential\t5,00\tBus\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        delete_transactions(
+            self.database_path,
+            [
+                (transactions[0].id, transactions[0].fingerprint),
+                (transactions[2].id, transactions[2].fingerprint),
+            ],
+        )
+        remaining = list_transactions(self.database_path, 2026)
+        self.assertEqual(len(remaining), 1)
+        self.assertFalse(remaining[0].duplicate_candidate)
+        self.assertEqual(list_duplicate_groups(self.database_path, 2026), [])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+
+    def test_bulk_delete_rejects_stale_locked_and_invalid_selections_atomically(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tOpen\n"
+            "01.03.2026\tJedzenie\tEssential\t2,00\tLocked\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        selected = [(item.id, item.fingerprint) for item in transactions]
+        with self.assertRaises(DuplicateReviewConflict):
+            delete_transactions(
+                self.database_path, [selected[0], (selected[1][0], "stale")]
+            )
+        set_period_complete(self.database_path, 2026, 3, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-03"):
+            delete_transactions(self.database_path, selected)
+        for invalid in ([], [selected[0], selected[0]], [(True, "value")]):
+            with self.assertRaises(ValueError):
+                delete_transactions(self.database_path, invalid)
+        self.assertEqual(list_transactions(self.database_path, 2026), transactions)
 
     def test_permanent_deletion_updates_duplicate_review_without_archiving(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
@@ -114,6 +157,34 @@ class DashboardStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(CompletedPeriodError, "2026-02"):
             delete_transaction(self.database_path, open_row.id, open_row.fingerprint)
         self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_bulk_delete_rejects_locked_duplicate_component_without_partial_deletion(
+        self,
+    ):
+        row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            transaction.id,
+            transaction.fingerprint,
+            "2026-03-01",
+            transaction.category,
+            transaction.priority,
+            100,
+            "Edited",
+        )
+        add_manual_transaction(
+            self.database_path, "2026-03-02", "Transport", "Essential", 200, "Bus"
+        )
+        selected = [
+            (item.id, item.fingerprint)
+            for item in list_transactions(self.database_path, 2026, 3)
+        ]
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-02"):
+            delete_transactions(self.database_path, selected)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 3)
 
     def test_completion_hierarchy_preserves_month_flags_on_year_reopen(self):
         set_period_complete(self.database_path, 2026, 2, True)

@@ -39,6 +39,8 @@ from dashboard.store import (
     completed_period_years,
     count_imported_transactions,
     delete_transaction,
+    delete_transactions,
+    duplicate_recovery_revision,
     list_duplicate_groups,
     list_pending_ambiguous,
     list_removed_duplicates,
@@ -366,6 +368,9 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
         database_path = app.config["DATABASE_PATH"]
         completed = completed_periods(database_path, year)
+        # Capture the revision before reading transactions so concurrent deletions
+        # invalidate the selection rather than allowing a reused ID.
+        transaction_revision = duplicate_recovery_revision(database_path)
         year_details = calculate_year(database_path, year)
         year_transactions = list_transactions(database_path, year)
         pending_ambiguous = list_pending_ambiguous(database_path)
@@ -786,6 +791,12 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 {item.priority for item in transactions}, key=str.casefold
             ),
             transactions=display_transactions,
+            transaction_selection_snapshot={
+                "revision": str(transaction_revision),
+                "transactions": [
+                    [str(item.id), item.fingerprint] for item in filtered_transactions
+                ],
+            },
             transaction_page=page,
             transaction_page_count=transaction_page_count,
             transaction_page_size=page_size,
@@ -1017,6 +1028,38 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             return jsonify(status="deleted")
         flash("Transaction permanently deleted.", "success")
         return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/delete-bulk")
+    def remove_transactions_bulk():
+        payload = request.get_json(silent=True)
+        try:
+            if not isinstance(payload, dict) or payload.get("confirm") is not True:
+                raise ValueError("Confirm permanent deletion before deleting.")
+            selected = payload.get("transactions")
+            revision = payload.get("revision")
+            if not isinstance(revision, str) or not re.fullmatch(
+                r"[0-9]{1,19}", revision
+            ):
+                raise ValueError("Invalid transaction selection revision.")
+            if not isinstance(selected, list) or any(
+                not isinstance(item, list)
+                or len(item) != 2
+                or not isinstance(item[0], str)
+                or not re.fullmatch(r"[1-9][0-9]{0,18}", item[0])
+                or not isinstance(item[1], str)
+                for item in selected
+            ):
+                raise ValueError("Select valid transactions to delete.")
+            delete_transactions(
+                app.config["DATABASE_PATH"],
+                [(int(item[0]), item[1]) for item in selected],
+                int(revision),
+            )
+        except ValueError as error:
+            return jsonify(error="No transactions deleted. {}".format(error)), (
+                409 if isinstance(error, DuplicateReviewConflict) else 400
+            )
+        return jsonify(deleted=len(selected))
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():

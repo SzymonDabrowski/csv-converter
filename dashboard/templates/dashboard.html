@@ -721,25 +721,36 @@
         <div class="transaction-filters">
           {% set clear_filters_url = url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) %}
           {% set clear_icon %}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>{% endset %}
-          <div class="transaction-filter-toolbar" hidden>
-            <span class="transaction-filter-item">
-              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z"></path></svg>
-                Filters{% if transaction_filters_active %} (active){% endif %}
-              </button>
-              {% if transaction_filters_active %}
-                <a class="transaction-filter-clear" href="{{ clear_filters_url }}" data-clear="transaction-filter-fields" aria-label="Clear filters" title="Clear filters">{{ clear_icon }}</a>
-              {% endif %}
-            </span>
-            <span class="transaction-filter-item">
-              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10m-2.5-2.5L11 13l2.5-2.5"></path></svg>
-                Sorting{% if transaction_sort_active %} (active){% endif %}
-              </button>
-              {% if transaction_sort_active %}
-                <a class="transaction-filter-clear" href="{{ clear_sort_url }}" data-clear="transaction-sort-fields" aria-label="Clear sorting" title="Clear sorting">{{ clear_icon }}</a>
-              {% endif %}
-            </span>
+          <div class="transaction-controls">
+            <div class="transaction-filter-toolbar" hidden>
+              <span class="transaction-filter-item">
+                <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z"></path></svg>
+                  Filters{% if transaction_filters_active %} (active){% endif %}
+                </button>
+                {% if transaction_filters_active %}
+                  <a class="transaction-filter-clear" href="{{ clear_filters_url }}" data-clear="transaction-filter-fields" aria-label="Clear filters" title="Clear filters">{{ clear_icon }}</a>
+                {% endif %}
+              </span>
+              <span class="transaction-filter-item">
+                <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10m-2.5-2.5L11 13l2.5-2.5"></path></svg>
+                  Sorting{% if transaction_sort_active %} (active){% endif %}
+                </button>
+                {% if transaction_sort_active %}
+                  <a class="transaction-filter-clear" href="{{ clear_sort_url }}" data-clear="transaction-sort-fields" aria-label="Clear sorting" title="Clear sorting">{{ clear_icon }}</a>
+                {% endif %}
+              </span>
+            </div>
+            {% if transactions %}
+            <div class="transaction-bulk-toolbar" hidden data-delete-url="{{ url_for('remove_transactions_bulk') }}" data-matching-count="{{ filtered_transaction_count }}" data-period-locked="{{ 'true' if period_locked else 'false' }}">
+              <button type="button" class="secondary-button transaction-select-matching" {% if period_locked %}disabled{% endif %}>Select all {{ filtered_transaction_count }} matching</button>
+              <button type="button" class="secondary-button transaction-clear-selection" hidden {% if period_locked %}disabled{% endif %}>Clear selection</button>
+              <button type="button" class="danger-button transaction-delete-selected" disabled>Delete selected</button>
+              <span class="transaction-selection-count" role="status" aria-live="polite" {% if period_locked %}hidden{% endif %}>0 selected</span>
+            </div>
+            <script type="application/json" class="transaction-selection-snapshot">{{ transaction_selection_snapshot|tojson }}</script>
+            {% endif %}
           </div>
           <form class="transaction-filter-panel" id="transaction-filter-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction filters">
           <input type="hidden" name="year" value="{{ year }}">
@@ -864,11 +875,12 @@
           <div class="table-wrap">
             <table class="transaction-table">
               <thead>
-                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th><span class="sr-only">Actions</span></th></tr>
+                <tr><th class="transaction-selection-cell" hidden><input class="transaction-select-page" type="checkbox" aria-label="Select all transactions on this page" {% if period_locked %}disabled{% endif %}></th><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th><span class="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {% for transaction in transactions %}
                   <tr id="transaction-row-{{ transaction.id }}">
+                    <td class="transaction-selection-cell" hidden><input class="transaction-select-row" type="checkbox" value="{{ transaction.id }}" data-fingerprint="{{ transaction.fingerprint }}" aria-label="Select {{ transaction.description }} from {{ transaction.transaction_date }}" {% if period_locked %}disabled{% endif %}></td>
                     <td>{{ transaction.transaction_date[8:10] }}.{{ transaction.transaction_date[5:7] }}.{{ transaction.transaction_date[:4] }}</td>
                     <td>{{ transaction.category }}</td>
                     <td>{{ transaction.priority }}</td>
@@ -894,6 +906,7 @@
                   </tr>
                   <tr class="transaction-edit-row" hidden>
                     {% set edit_form = 'edit-transaction-' ~ transaction.id %}
+                    <td class="transaction-selection-cell" hidden></td>
                     <td><input form="{{ edit_form }}" name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction.transaction_date }}" aria-label="Date" required></td>
                     <td>
                       <select form="{{ edit_form }}" name="category" aria-label="Category" required>

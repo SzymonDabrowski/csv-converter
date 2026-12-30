@@ -204,6 +204,13 @@ This cannot be undone or restored from duplicate recovery; reimport the original
 bank export or add the transaction manually if needed. Completed periods must be
 reopened first.
 
+With JavaScript enabled, select individual rows, all rows on the current page,
+or all rows matching the current filters, then choose **Delete selected**.
+Changing pages or filters clears the selection. If no filters are active, all
+matching rows means the entire selected period. Bulk deletion is permanent and
+requires confirmation; if any selected row or affected duplicate group belongs
+to a completed period, nothing is deleted.
+
 The dashboard retains each imported transaction's original converted
 fingerprint. If the same converted row is imported again after an edit, both
 transactions are flagged for duplicate review, even if their current values or
