@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel, .savings-switch { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -25,6 +25,11 @@
         {% endif %}
       {% endfor %}
     {% endmacro %}
+    {% macro in_progress_label(classes="badge duplicate in-progress-label") %}
+      {% set warning = "This month is not over yet. Further spending will lower its savings, so they may look higher now than they will end up." %}
+      <span class="{{ classes }}" role="note" tabindex="0" aria-label="In progress. {{ warning }}" data-chart-tooltip="{{ warning }}">In progress</span>
+    {% endmacro %}
+
     {% macro editable_income_value(field, label, value, override, default) %}
       <dd>
         <span class="income-value-display">{{ format_minor(value) }}</span>
@@ -297,7 +302,10 @@
           </section>
         {% endif %}
         <section class="summary-group period-summary" aria-labelledby="period-summary-title">
-          <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
+          <div class="period-heading">
+            <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
+            {% if month and year_details[month - 1].summary.in_progress %}{{ in_progress_label() }}{% endif %}
+          </div>
           <dl class="summary-list">
             {% if not month %}
               <div class="summary-row summary-year-income summary-income">
@@ -494,35 +502,68 @@
             <p class="eyebrow">{{ year }}</p>
             <h2>Cumulative savings</h2>
           </div>
-          <span class="subtle">Dashed line shows editable forecasts</span>
+          <div class="savings-options">
+            <span class="subtle savings-base-only">Dashed line shows editable forecasts</span>
+            <span class="subtle savings-legend savings-comparison-only">
+              <span class="legend-actual">Actual</span>
+              <span class="legend-projected">Projected</span>
+              <span class="legend-forecast-total">Plan: forecast every month</span>
+            </span>
+            <label class="savings-switch"{% if not can_compare_savings %} title="Nothing to compare yet: savings match the plan"{% endif %}>
+              <input type="checkbox" role="switch" id="savings-comparison-toggle" autocomplete="off"{% if not can_compare_savings %} disabled{% endif %}>
+              Compare with forecast
+            </label>
+          </div>
         </div>
-        <div class="balance-chart-wrap">
-          <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}">
-            {% for tick in scale_ticks %}
-              {% if tick.value != 0 %}<line x1="{{ savings_plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
-              <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
-            {% endfor %}
-            {% if zero_y is not none %}<line x1="{{ savings_plot_left }}" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>{% endif %}
-            {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
-            {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
-            {% for point in savings_points %}
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}" aria-label="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}"></circle>
-              <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label">{{ point.month }}</text>
-            {% endfor %}
-          </svg>
-        </div>
+        {% if savings_standing %}
+          <p class="savings-standing savings-comparison-only">{{ savings_standing }}</p>
+        {% endif %}
+        {% for chart in savings_charts %}
+          <div class="balance-chart-wrap {{ 'savings-comparison-only' if chart.compare else 'savings-base-only' }}">
+            <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}{% if chart.compare %} compared with forecast{% endif %}">
+              {% for tick in chart.scale_ticks %}
+                {% if tick.value != 0 %}<line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
+                <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
+              {% endfor %}
+              {% if chart.zero_y is not none %}<line x1="{{ chart.plot_left }}" y1="{{ chart.zero_y }}" x2="884" y2="{{ chart.zero_y }}" class="zero-axis"></line>{% endif %}
+              {% if chart.forecast_total_line %}<polyline points="{{ chart.forecast_total_line }}" class="balance-line forecast-total-line"></polyline>{% endif %}
+              {% if chart.actual_line %}<polyline points="{{ chart.actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
+              {% if chart.forecast_line %}<polyline points="{{ chart.forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
+              {% for point in chart.forecast_total_points %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point forecast-total-point" aria-hidden="true"></circle>
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" data-chart-tooltip="{{ point.label }}" aria-hidden="true"></circle>
+              {% endfor %}
+              {% for point in chart.points %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="{{ 6 if point.selected else 3.5 }}" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.label }}" aria-label="{{ point.label }}"></circle>
+                <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label{% if point.selected %} selected{% endif %}">{{ point.month }}</text>
+              {% endfor %}
+            </svg>
+          </div>
+        {% endfor %}
         <p class="chart-hover-detail" id="savings-hover-detail" role="status" aria-live="polite">Hover over or focus a month to see its value.</p>
         <div class="table-wrap">
           <table class="monthly-savings">
-            <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th>Type</th></tr></thead>
+            <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th class="numeric savings-comparison-only">Plan total</th><th class="numeric savings-comparison-only">Difference</th><th>Type</th></tr></thead>
             <tbody>
               {% for details in year_details %}
                 <tr {% if month == details.summary.month %}class="selected-month"{% endif %}>
                   <th scope="row"><a href="{{ url_for('index', year=year, month=details.summary.month) }}">{{ month_names[details.summary.month - 1] }}</a></th>
                   <td class="numeric">{{ format_minor(details.summary.balance_minor) }}</td>
                   <td class="numeric">{{ format_minor(details.summary.annual_total_minor) }}</td>
-                  <td>{% if details.summary.is_forecast %}<span class="badge forecast">Forecast</span>{% else %}<span class="subtle">Actual</span>{% endif %}</td>
+                  <td class="numeric savings-comparison-only">{{ format_minor(details.summary.forecast_total_minor) }}</td>
+                  {% set difference = details.summary.annual_total_minor - details.summary.forecast_total_minor %}
+                  {% set has_difference = not details.summary.is_forecast %}
+                  <td class="numeric savings-comparison-only {% if has_difference and difference %}{{ 'difference-ahead' if difference > 0 else 'difference-behind' }}{% endif %}">{{ format_difference(difference) if has_difference else "-" }}</td>
+                  <td>
+                    {% if details.summary.is_forecast %}
+                      <span class="badge forecast">Forecast</span>
+                    {% elif details.summary.in_progress %}
+                      {{ in_progress_label("subtle in-progress-text") }}
+                    {% else %}
+                      <span class="subtle">Actual</span>
+                    {% endif %}
+                  </td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -848,7 +889,7 @@
             <label>Salary one <input name="salary_one" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_one_minor) }}" required></label>
             <label>Salary two <input name="salary_two" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_two_minor) }}" required></label>
             <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" value="{{ format_input(defaults.mortgage_minor) }}" required></label>
-            <label>Default monthly forecast <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(defaults.forecast_minor) }}" required></label>
+            <label>Default monthly savings forecast <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(defaults.forecast_minor) }}" required></label>
           </div>
           <button type="submit">Save shared defaults</button>
         </form>
@@ -859,7 +900,7 @@
           <h3>{{ year }} settings</h3>
           <div class="form-grid">
             <label>Opening amount for the year <input name="opening_balance" type="number" step="0.01" value="{{ format_input(year_settings.opening_balance_minor) }}" required></label>
-            <label>Monthly forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
+            <label>Monthly savings forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
           </div>
           <button type="submit">Save year settings</button>
         </form>
@@ -868,10 +909,10 @@
             <input type="hidden" name="year" value="{{ year }}">
             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
             <h3>Monthly overrides for {{ year }}</h3>
-            <p class="subtle">Blank fields inherit shared or yearly values. The forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
+            <p class="subtle">Blank fields inherit shared or yearly values. The savings forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
             <div class="table-wrap">
               <table class="monthly-overrides-table">
-                <thead><tr><th>Month</th><th>{{ salary_labels[0] }}</th><th>{{ salary_labels[1] }}</th><th>Mortgage</th><th>Forecast</th></tr></thead>
+                <thead><tr><th>Month</th><th>{{ salary_labels[0] }}</th><th>{{ salary_labels[1] }}</th><th>Mortgage</th><th>Savings forecast</th></tr></thead>
                 <tbody>
                   {% for number in range(1, 13) %}
                     {% set item = year_overrides[number] %}

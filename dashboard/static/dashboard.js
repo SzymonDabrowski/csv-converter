@@ -577,6 +577,9 @@ function updateDashboardSections(refreshedDocument, selectors) {
         );
       }
       currentSection.replaceWith(refreshedSection);
+      if (selector === "#cumulative-savings") {
+        syncSavingsComparisonToggle();
+      }
       if (selector === "#monthly-spending") {
         initializeMonthlyChart(refreshedSection);
       } else if (selector === "#spending-breakdown") {
@@ -656,6 +659,38 @@ document.addEventListener("click", (event) => {
     link.click();
   }
 });
+
+const SAVINGS_COMPARISON_KEY = "showSavingsComparison";
+
+// The class lives on <html> so that it survives section refreshes.
+function syncSavingsComparisonToggle() {
+  const toggle = document.querySelector("#savings-comparison-toggle");
+  if (toggle) {
+    // A disabled switch hides the comparison without forgetting the preference.
+    let preferred = false;
+    try {
+      preferred = localStorage.getItem(SAVINGS_COMPARISON_KEY) === "true";
+    } catch (error) {
+      preferred = document.documentElement.classList.contains("show-savings-comparison");
+    }
+    toggle.checked = preferred && !toggle.disabled;
+    document.documentElement.classList.toggle("show-savings-comparison", toggle.checked);
+  }
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "savings-comparison-toggle") {
+    return;
+  }
+  document.documentElement.classList.toggle("show-savings-comparison", event.target.checked);
+  try {
+    localStorage.setItem(SAVINGS_COMPARISON_KEY, event.target.checked);
+  } catch (error) {
+    // Storage can be blocked; the switch still works until the page reloads.
+  }
+});
+
+syncSavingsComparisonToggle();
 
 let paginationController = null;
 initializeTransactionFilterControls(document, []);

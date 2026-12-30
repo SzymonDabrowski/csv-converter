@@ -263,6 +263,44 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'<text x="0"', response.data)
         self.assertIn(b"Forecast", response.data)
 
+    def test_savings_comparison_adds_forecast_to_opening_amount(self):
+        save_budget_defaults(self.database_path, 100000, 0, 0, 30000)
+        save_year_settings(self.database_path, 2020, 50000, 30000)
+        page = self.client.get("/?year=2020").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        january = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
+
+        # No January transactions: actual is 1 500,00 against a forecast 800,00.
+        self.assertIn("1 500,00 zł", january)
+        self.assertIn("800,00 zł", january)
+        self.assertIn("+700,00 zł", january)
+        self.assertIn(
+            "Jan: actual 1 500,00 zł, plan 800,00 zł, difference +700,00 zł",
+            page,
+        )
+
+    def test_savings_comparison_plan_is_the_same_in_a_month_view(self):
+        save_budget_defaults(self.database_path, 100000, 0, 0, 30000)
+        save_year_settings(self.database_path, 2020, 50000, 30000)
+        page = self.client.get("/?year=2020&month=2").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        rows = table.split("<tbody>", 1)[1].split("</tr>")
+
+        # Plan: 800,00, 1 100,00, 1 400,00 regardless of the selected month.
+        self.assertIn("800,00 zł", rows[0])
+        self.assertIn("1 400,00 zł", rows[2])
+        self.assertIn("+2 100,00 zł", rows[2])
+        self.assertIn("February: 1 400,00 zł ahead of plan", page)
+
+    def test_savings_comparison_is_disabled_without_anything_to_compare(self):
+        page = self.client.get("/?year=9998").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        january = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
+
+        self.assertIn(">-</td>", january)
+        self.assertIn("Jan: projected ", page)
+        self.assertRegex(page, r'id="savings-comparison-toggle"[^>]* disabled')
+
     def test_savings_chart_scale_tracks_balances_without_forcing_zero(self):
         cases = (
             (10000, 1000, 11000, 22000, [10000, 20000, 30000]),
@@ -363,9 +401,9 @@ class DashboardWebTests(unittest.TestCase):
             (1200000, [("0 zł", 0.0), ("5 000 zł", 62.5), ("10 000 zł", 125.0)]),
             (0, [("0 zł", 0.0)]),
         )
-        for forecast, expected in cases:
-            with self.subTest(forecast=forecast):
-                save_budget_defaults(self.database_path, 0, 0, 0, forecast)
+        for income, expected in cases:
+            with self.subTest(income=income):
+                save_budget_defaults(self.database_path, income, 0, 0, 0)
                 page = self.client.get("/?year=2098").get_data(as_text=True)
                 ticks = re.findall(
                     r'class="year-chart-tick" style="bottom: ([^p]+)px"><span>([^<]+)<',
@@ -378,10 +416,10 @@ class DashboardWebTests(unittest.TestCase):
     def test_monthly_spending_scale_includes_forecasts(self):
         save_budget_defaults(
             self.database_path,
-            salary_one_minor=0,
+            salary_one_minor=20000,
             salary_two_minor=0,
             mortgage_minor=0,
-            forecast_minor=20000,
+            forecast_minor=0,
         )
         import_normalized_csv(
             self.database_path,

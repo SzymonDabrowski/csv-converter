@@ -21,6 +21,9 @@ class MonthlySummary(NamedTuple):
     annual_total_minor: int
     transaction_count: int
     is_forecast: bool
+    # Running total if each month after the baseline saved exactly its forecast.
+    forecast_total_minor: int = 0
+    in_progress: bool = False
 
 
 class MonthDetails(NamedTuple):
@@ -337,8 +340,9 @@ def calculate_month(
 ) -> MonthDetails:
     income = budget.salary_one_minor + budget.salary_two_minor
     monthly_budget = income - budget.mortgage_minor
+    # The forecast is expected savings, so forecast spending is what is left over.
     spending = (
-        budget.forecast_minor
+        monthly_budget - budget.forecast_minor
         if is_forecast
         else sum(transaction.amount_minor for transaction in transactions)
     )
@@ -366,18 +370,34 @@ def calculate_year(
     year: int,
     today: Optional[date] = None,
 ) -> List[MonthDetails]:
-    """Calculate month balances and the running annual total."""
+    """Calculate month balances and the running annual total.
+
+    The current month uses actual transactions and is marked as in progress;
+    later months are forecast. The forecast total is the plan: the opening amount
+    plus each month's savings forecast, ignoring transactions.
+    """
     today = today or date.today()
     annual_total = get_year_settings(database_path, year).opening_balance_minor
+    forecast_total = annual_total
     summaries = []
 
     for month in range(1, 13):
         budget = get_effective_budget(database_path, year, month)
         transactions = list_transactions(database_path, year, month)
-        is_forecast = (year, month) > (today.year, today.month)
-        details = calculate_month(month, budget, transactions, 0, is_forecast)
+        details = calculate_month(
+            month,
+            budget,
+            transactions,
+            0,
+            is_forecast=(year, month) > (today.year, today.month),
+        )
         annual_total += details.summary.balance_minor
-        summary = details.summary._replace(annual_total_minor=annual_total)
+        forecast_total += budget.forecast_minor
+        summary = details.summary._replace(
+            annual_total_minor=annual_total,
+            forecast_total_minor=forecast_total,
+            in_progress=(year, month) == (today.year, today.month),
+        )
         summaries.append(details._replace(summary=summary))
 
     return summaries
