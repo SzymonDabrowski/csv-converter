@@ -49,6 +49,7 @@ from dashboard.store import (
     resolve_duplicate_candidate,
     resolve_duplicate_group,
     resolve_removed_duplicates,
+    update_transaction,
 )
 
 MONTH_NAMES = (
@@ -923,6 +924,37 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 month=months.pop() if len(months) == 1 else None,
             )
         )
+
+    @app.post("/transactions/<int:transaction_id>/edit")
+    def edit_transaction(transaction_id: int):
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        try:
+            amount = request.form.get("amount", "").strip()
+            if not re.fullmatch(r"-?[0-9]+(?:[.,][0-9]{1,2})?", amount):
+                raise ValueError("Enter an amount with at most two decimal places.")
+            if len(amount) > 21:
+                raise ValueError("Amount is too large.")
+            update_transaction(
+                app.config["DATABASE_PATH"],
+                transaction_id,
+                request.form.get("fingerprint", ""),
+                request.form.get("transaction_date", "").strip(),
+                request.form.get("category", ""),
+                request.form.get("priority", ""),
+                parse_amount(amount),
+                request.form.get("description", ""),
+            )
+        except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+        if is_async:
+            return jsonify(status="saved")
+        flash("Transaction updated.", "success")
+        return redirect(_dashboard_url(request.form))
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():

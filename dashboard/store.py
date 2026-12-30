@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     amount_minor INTEGER NOT NULL,
     description TEXT NOT NULL,
     fingerprint TEXT NOT NULL,
+    original_fingerprint TEXT,
     duplicate_candidate INTEGER NOT NULL DEFAULT 0,
     source_file TEXT NOT NULL,
     imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS removed_duplicate_transactions (
     amount_minor INTEGER NOT NULL,
     description TEXT NOT NULL,
     fingerprint TEXT NOT NULL,
+    original_fingerprint TEXT,
     source_file TEXT NOT NULL,
     imported_at TEXT NOT NULL,
     removed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -133,6 +135,7 @@ class TransactionRow(NamedTuple):
     amount_minor: int
     description: str
     duplicate_candidate: bool
+    fingerprint: str = ""
 
 
 class DuplicateTransaction(NamedTuple):
@@ -188,8 +191,26 @@ def connect(database_path: str) -> sqlite3.Connection:
     connection = sqlite3.connect(database_path)
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)
-    connection.execute("INSERT OR IGNORE INTO budget_defaults (id) VALUES (1)")
-    connection.commit()
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        for table in ("transactions", "removed_duplicate_transactions"):
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info({})".format(table))
+            }
+            if "original_fingerprint" not in columns:
+                connection.execute(
+                    "ALTER TABLE {} ADD COLUMN original_fingerprint TEXT".format(table)
+                )
+                connection.execute(
+                    "UPDATE {} SET original_fingerprint = fingerprint "
+                    "WHERE source_file != 'Manual entry'".format(table)
+                )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS transactions_original_fingerprint_idx "
+            "ON transactions(original_fingerprint)"
+        )
+        connection.execute("INSERT OR IGNORE INTO budget_defaults (id) VALUES (1)")
     return connection
 
 
@@ -335,8 +356,9 @@ def _import_regular_rows(
     existing_counts: Dict[str, int] = {}
     for fingerprint in batch_counts:
         record = connection.execute(
-            "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-            (fingerprint,),
+            "SELECT COUNT(*) AS count FROM transactions "
+            "WHERE fingerprint = ? OR original_fingerprint = ?",
+            (fingerprint, fingerprint),
         ).fetchone()
         existing_counts[fingerprint] = record["count"]
 
@@ -344,11 +366,10 @@ def _import_regular_rows(
         fingerprint for fingerprint, count in existing_counts.items() if count
     ]
     if existing_fingerprints:
-        placeholders = ",".join("?" for _ in existing_fingerprints)
-        connection.execute(
+        connection.executemany(
             "UPDATE transactions SET duplicate_candidate = 1 "
-            "WHERE fingerprint IN ({})".format(placeholders),
-            existing_fingerprints,
+            "WHERE fingerprint = ? OR original_fingerprint = ?",
+            ((fingerprint, fingerprint) for fingerprint in existing_fingerprints),
         )
 
     candidate_count = 0
@@ -360,8 +381,9 @@ def _import_regular_rows(
             """
             INSERT INTO transactions (
                 transaction_date, category, priority, amount_minor,
-                description, fingerprint, duplicate_candidate, source_file
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                description, fingerprint, original_fingerprint,
+                duplicate_candidate, source_file
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 transaction_date,
@@ -369,6 +391,7 @@ def _import_regular_rows(
                 priority,
                 amount,
                 description,
+                fingerprint,
                 fingerprint,
                 int(is_candidate),
                 source_name,
@@ -546,20 +569,22 @@ def _resolve_ambiguous_in_connection(
         row["description"],
     )
     existing_count = connection.execute(
-        "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-        (fingerprint,),
+        "SELECT COUNT(*) AS count FROM transactions "
+        "WHERE fingerprint = ? OR original_fingerprint = ?",
+        (fingerprint, fingerprint),
     ).fetchone()["count"]
     if existing_count:
         connection.execute(
-            "UPDATE transactions SET duplicate_candidate = 1 " "WHERE fingerprint = ?",
-            (fingerprint,),
+            "UPDATE transactions SET duplicate_candidate = 1 "
+            "WHERE fingerprint = ? OR original_fingerprint = ?",
+            (fingerprint, fingerprint),
         )
     connection.execute(
         """
         INSERT INTO transactions (
             transaction_date, category, priority, amount_minor,
-            description, fingerprint, duplicate_candidate, source_file
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            description, fingerprint, original_fingerprint, duplicate_candidate, source_file
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             row["transaction_date"],
@@ -567,6 +592,7 @@ def _resolve_ambiguous_in_connection(
             priority,
             row["amount_minor"],
             row["description"],
+            fingerprint,
             fingerprint,
             int(existing_count > 0),
             row["source_file"],
@@ -665,24 +691,19 @@ def resolve_duplicate_candidate(
                 )
                 return True
 
-            fingerprint = row["fingerprint"]
+            former_group = next(
+                group
+                for group in _duplicate_components(connection)
+                if any(item["id"] == transaction_id for item in group)
+            )
             _archive_duplicate_transactions(connection, [transaction_id])
             connection.execute(
                 "DELETE FROM transactions WHERE id = ?",
                 (transaction_id,),
             )
-            remaining_count = connection.execute(
-                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-                (fingerprint,),
-            ).fetchone()["count"]
-            if remaining_count < 2:
-                connection.execute(
-                    """
-                    UPDATE transactions SET duplicate_candidate = 0
-                    WHERE fingerprint = ?
-                    """,
-                    (fingerprint,),
-                )
+            _clear_isolated_candidates(
+                connection, {item["id"] for item in former_group}
+            )
             return True
     finally:
         connection.close()
@@ -698,10 +719,10 @@ def _archive_duplicate_transactions(
         """
         INSERT INTO removed_duplicate_transactions (
             id, removal_id, transaction_date, category, priority, amount_minor,
-            description, fingerprint, source_file, imported_at
+            description, fingerprint, original_fingerprint, source_file, imported_at
         )
         SELECT ?, ?, transaction_date, category, priority, amount_minor,
-               description, fingerprint, source_file, imported_at
+               description, fingerprint, original_fingerprint, source_file, imported_at
         FROM transactions WHERE id = ?
         """,
         ((uuid.uuid4().hex, removal_id, item) for item in transaction_ids),
@@ -779,9 +800,9 @@ def resolve_removed_duplicates(
                         """
                         INSERT INTO transactions (
                             transaction_date, category, priority, amount_minor,
-                            description, fingerprint, duplicate_candidate,
+                            description, fingerprint, original_fingerprint, duplicate_candidate,
                             source_file, imported_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                         """,
                         (
                             row["transaction_date"],
@@ -790,14 +811,15 @@ def resolve_removed_duplicates(
                             row["amount_minor"],
                             row["description"],
                             row["fingerprint"],
+                            row["original_fingerprint"],
                             row["source_file"],
                             row["imported_at"],
                         ),
                     )
                     connection.execute(
                         "UPDATE transactions SET duplicate_candidate = 1 "
-                        "WHERE fingerprint = ?",
-                        (row["fingerprint"],),
+                        "WHERE fingerprint IN (?, ?) OR original_fingerprint IN (?, ?)",
+                        (row["fingerprint"], row["original_fingerprint"]) * 2,
                     )
                 connection.execute(
                     "UPDATE duplicate_recovery_revision SET revision = revision + 1 "
@@ -812,6 +834,46 @@ def resolve_removed_duplicates(
         connection.close()
 
 
+def _duplicate_components(connection: sqlite3.Connection) -> List[List[sqlite3.Row]]:
+    rows = connection.execute(
+        "SELECT id, transaction_date, category, priority, amount_minor, "
+        "description, source_file, imported_at, fingerprint, original_fingerprint, "
+        "duplicate_candidate FROM transactions ORDER BY transaction_date, id"
+    ).fetchall()
+    parents = list(range(len(rows)))
+
+    def root(index: int) -> int:
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
+
+    fingerprints: Dict[str, int] = {}
+    for index, row in enumerate(rows):
+        for fingerprint in (row["fingerprint"], row["original_fingerprint"]):
+            if not fingerprint:
+                continue
+            if fingerprint in fingerprints:
+                parents[root(index)] = root(fingerprints[fingerprint])
+            else:
+                fingerprints[fingerprint] = index
+    groups: Dict[int, List[sqlite3.Row]] = {}
+    for index, row in enumerate(rows):
+        groups.setdefault(root(index), []).append(row)
+    return list(groups.values())
+
+
+def _clear_isolated_candidates(
+    connection: sqlite3.Connection, affected: Set[int]
+) -> None:
+    for group in _duplicate_components(connection):
+        if len(group) == 1 and group[0]["id"] in affected:
+            connection.execute(
+                "UPDATE transactions SET duplicate_candidate = 0 WHERE id = ?",
+                (group[0]["id"],),
+            )
+
+
 def list_duplicate_groups(
     database_path: str, year: int, month: Optional[int] = None
 ) -> List[DuplicateGroup]:
@@ -819,41 +881,34 @@ def list_duplicate_groups(
     lower, upper = _transaction_date_bounds(year, month)
     connection = connect(database_path)
     try:
-        rows = connection.execute(
-            """
-            SELECT id, transaction_date, category, priority, amount_minor,
-                   description, source_file, imported_at, fingerprint,
-                   (SELECT revision FROM duplicate_recovery_revision WHERE id = 1)
-                       AS recovery_revision
-            FROM transactions
-            WHERE transaction_date >= ? AND transaction_date < ?
-              AND fingerprint IN (
-                  SELECT fingerprint FROM transactions WHERE duplicate_candidate = 1
-              )
-            ORDER BY transaction_date, id
-            """,
-            (lower, upper),
-        ).fetchall()
+        groups = _duplicate_components(connection)
+        revision = connection.execute(
+            "SELECT revision FROM duplicate_recovery_revision WHERE id = 1"
+        ).fetchone()["revision"]
     finally:
         connection.close()
 
-    groups: Dict[str, List[DuplicateTransaction]] = {}
-    for row in rows:
-        groups.setdefault(row["fingerprint"], []).append(
-            DuplicateTransaction(
-                row["id"],
-                row["transaction_date"],
-                row["category"],
-                row["priority"],
-                row["amount_minor"],
-                row["description"],
-                row["source_file"],
-                row["imported_at"],
-            )
-        )
     return [
-        DuplicateGroup(fingerprint, transactions, rows[0]["recovery_revision"])
-        for fingerprint, transactions in groups.items()
+        DuplicateGroup(
+            group[0]["fingerprint"],
+            [
+                DuplicateTransaction(
+                    row["id"],
+                    row["transaction_date"],
+                    row["category"],
+                    row["priority"],
+                    row["amount_minor"],
+                    row["description"],
+                    row["source_file"],
+                    row["imported_at"],
+                )
+                for row in group
+            ],
+            revision,
+        )
+        for group in groups
+        if any(row["duplicate_candidate"] for row in group)
+        and any(lower <= row["transaction_date"] < upper for row in group)
     ]
 
 
@@ -891,19 +946,20 @@ def resolve_duplicate_group(
                 raise DuplicateReviewConflict(
                     "This duplicate group has changed. Reload the page before reviewing it."
                 )
-            first = connection.execute(
-                "SELECT fingerprint FROM transactions WHERE id = ?", (member_ids[0],)
-            ).fetchone()
-            if first is None or first["fingerprint"] != fingerprint:
+            group = next(
+                (
+                    group
+                    for group in _duplicate_components(connection)
+                    if any(row["id"] == member_ids[0] for row in group)
+                ),
+                None,
+            )
+            if group is None or group[0]["fingerprint"] != fingerprint:
                 raise DuplicateReviewConflict(
                     "This duplicate group has changed. Reload the page before reviewing it."
                 )
-            rows = connection.execute(
-                "SELECT id, duplicate_candidate FROM transactions WHERE fingerprint = ?",
-                (first["fingerprint"],),
-            ).fetchall()
-            if {row["id"] for row in rows} != members or not any(
-                row["duplicate_candidate"] for row in rows
+            if {row["id"] for row in group} != members or not any(
+                row["duplicate_candidate"] for row in group
             ):
                 raise DuplicateReviewConflict(
                     "This duplicate group has changed. Reload the page before reviewing it."
@@ -957,14 +1013,14 @@ def add_manual_transactions(
         connection.close()
 
 
-def _insert_manual_transaction(
+def _validate_transaction(
     connection: sqlite3.Connection,
     transaction_date: str,
     category: str,
     priority: str,
     amount_minor: int,
     description: str,
-) -> None:
+) -> Tuple[str, str, str]:
     try:
         date_value = datetime.strptime(transaction_date, _NORMALIZED_DATE_FORMAT)
         parsed_date = date_value.strftime(_NORMALIZED_DATE_FORMAT)
@@ -983,18 +1039,36 @@ def _insert_manual_transaction(
         raise ValueError("Choose a valid transaction category.")
     if priority not in list_review_priorities():
         raise ValueError("Choose a valid transaction priority.")
+    if not -(2**63) <= amount_minor < 2**63:
+        raise ValueError("Amount is too large.")
+    return category, priority, description
+
+
+def _insert_manual_transaction(
+    connection: sqlite3.Connection,
+    transaction_date: str,
+    category: str,
+    priority: str,
+    amount_minor: int,
+    description: str,
+) -> None:
+    category, priority, description = _validate_transaction(
+        connection, transaction_date, category, priority, amount_minor, description
+    )
 
     fingerprint = _fingerprint(
         transaction_date, category, priority, amount_minor, description
     )
     existing_count = connection.execute(
-        "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-        (fingerprint,),
+        "SELECT COUNT(*) AS count FROM transactions "
+        "WHERE fingerprint = ? OR original_fingerprint = ?",
+        (fingerprint, fingerprint),
     ).fetchone()["count"]
     if existing_count:
         connection.execute(
-            "UPDATE transactions SET duplicate_candidate = 1 WHERE fingerprint = ?",
-            (fingerprint,),
+            "UPDATE transactions SET duplicate_candidate = 1 "
+            "WHERE fingerprint = ? OR original_fingerprint = ?",
+            (fingerprint, fingerprint),
         )
     connection.execute(
         """
@@ -1014,6 +1088,79 @@ def _insert_manual_transaction(
             "Manual entry",
         ),
     )
+
+
+def update_transaction(
+    database_path: str,
+    transaction_id: int,
+    expected_fingerprint: str,
+    transaction_date: str,
+    category: str,
+    priority: str,
+    amount_minor: int,
+    description: str,
+) -> None:
+    connection = connect(database_path)
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT fingerprint FROM transactions WHERE id = ?", (transaction_id,)
+            ).fetchone()
+            if row is None or row["fingerprint"] != expected_fingerprint:
+                raise DuplicateReviewConflict(
+                    "This transaction has changed or was removed. Reload the page."
+                )
+            category, priority, description = _validate_transaction(
+                connection,
+                transaction_date,
+                category,
+                priority,
+                amount_minor,
+                description,
+            )
+            fingerprint = _fingerprint(
+                transaction_date, category, priority, amount_minor, description
+            )
+            if fingerprint == row["fingerprint"]:
+                return
+            former_group = next(
+                group
+                for group in _duplicate_components(connection)
+                if any(item["id"] == transaction_id for item in group)
+            )
+            connection.execute(
+                "UPDATE transactions SET transaction_date = ?, category = ?, priority = ?, "
+                "amount_minor = ?, description = ?, fingerprint = ? WHERE id = ?",
+                (
+                    transaction_date,
+                    category,
+                    priority,
+                    amount_minor,
+                    description,
+                    fingerprint,
+                    transaction_id,
+                ),
+            )
+            matches = connection.execute(
+                "SELECT id FROM transactions WHERE id != ? "
+                "AND (fingerprint = ? OR original_fingerprint = ?)",
+                (transaction_id, fingerprint, fingerprint),
+            ).fetchall()
+            if matches:
+                ids = [transaction_id] + [item["id"] for item in matches]
+                connection.executemany(
+                    "UPDATE transactions SET duplicate_candidate = 1 WHERE id = ?",
+                    ((item,) for item in ids),
+                )
+            _clear_isolated_candidates(
+                connection, {item["id"] for item in former_group}
+            )
+            connection.execute(
+                "UPDATE duplicate_recovery_revision SET revision = revision + 1 WHERE id = 1"
+            )
+    finally:
+        connection.close()
 
 
 def _transaction_date_bounds(year: int, month: Optional[int]) -> Tuple[str, str]:
@@ -1036,7 +1183,7 @@ def list_transactions(
         rows = connection.execute(
             """
             SELECT id, transaction_date, category, priority, amount_minor,
-                   description, duplicate_candidate
+                   description, duplicate_candidate, fingerprint
             FROM transactions
             WHERE transaction_date >= ? AND transaction_date < ?
             ORDER BY transaction_date, id
@@ -1054,6 +1201,7 @@ def list_transactions(
             row["amount_minor"],
             row["description"],
             bool(row["duplicate_candidate"]),
+            row["fingerprint"],
         )
         for row in rows
     ]

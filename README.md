@@ -184,6 +184,17 @@ each category segment; the all-priorities view shows each priority separately.
 
 ##### Transactions table
 
+Select **Edit** beside a transaction to change its date, category, priority,
+amount, or description. Save or cancel the inline edit. Totals and charts update
+after saving; changing the date may move the row to another period. Edits do not
+change the source or keep an edit history.
+
+The dashboard retains each imported transaction's original converted
+fingerprint. If the same converted row is imported again after an edit, both
+transactions are flagged for duplicate review, even if their current values or
+periods differ. Matching is not guaranteed if the original data or converter
+classification changes. Removed duplicates retain this fingerprint if restored.
+
 Add transactions manually, including negative amounts for refunds. Use **Add
 another** to enter several at once; they are saved together, and none are saved
 if a row is invalid. Clearing

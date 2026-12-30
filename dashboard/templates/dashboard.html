@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel, .savings-switch { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel, .savings-switch, .transaction-edit-open { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -24,6 +24,9 @@
           {% endif %}
         {% endif %}
       {% endfor %}
+    {% endmacro %}
+    {% macro edit_icon() %}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 11.5 2.5 13.5l2-.5 8-8-1.5-1.5-8 8ZM10 4.5l1.5 1.5"></path></svg>
     {% endmacro %}
     {% macro in_progress_label(classes="badge duplicate in-progress-label") %}
       {% set warning = "This month is not over yet. Further spending will lower its savings, so they may look higher now than they will end up." %}
@@ -252,7 +255,7 @@
             <div class="income-heading">
               <h2 id="income-summary-title">Income and monthly budget</h2>
               <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 11.5 2.5 13.5l2-.5 8-8-1.5-1.5-8 8ZM10 4.5l1.5 1.5"></path></svg>
+                {{ edit_icon() }}
               </button>
             </div>
             <form class="inline-income-form" method="post" action="{{ url_for('update_month_income') }}">
@@ -577,7 +580,7 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ selected_title }}</p>
-            <h2>Transactions</h2>
+            <h2 tabindex="-1">Transactions</h2>
           </div>
           <span class="subtle">{{ transaction_count }} total row(s)</span>
         </div>
@@ -828,9 +831,9 @@
         </div>
         {% if transactions %}
           <div class="table-wrap">
-            <table>
+            <table class="transaction-table">
               <thead>
-                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th></tr>
+                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th><span class="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {% for transaction in transactions %}
@@ -840,6 +843,47 @@
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
                     <td>{{ transaction.description }}{% if transaction.duplicate_candidate %} <span class="badge duplicate">Possible duplicate</span>{% endif %}</td>
+                    <td><button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction">{{ edit_icon() }}</button></td>
+                  </tr>
+                  <tr class="transaction-edit-row" hidden>
+                    {% set edit_form = 'edit-transaction-' ~ transaction.id %}
+                    <td><input form="{{ edit_form }}" name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction.transaction_date }}" aria-label="Date" required></td>
+                    <td>
+                      <select form="{{ edit_form }}" name="category" aria-label="Category" required>
+                        {% for category in review_categories %}<option value="{{ category }}" {% if category == transaction.category %}selected{% endif %}>{{ category }}</option>{% endfor %}
+                      </select>
+                    </td>
+                    <td>
+                      <select form="{{ edit_form }}" name="priority" aria-label="Priority" required>
+                        {% if transaction.priority not in review_priorities %}<option value="{{ transaction.priority }}" selected>{{ transaction.priority }}</option>{% endif %}
+                        {% for priority in review_priorities %}<option value="{{ priority }}" {% if priority == transaction.priority %}selected{% endif %}>{{ priority }}</option>{% endfor %}
+                      </select>
+                    </td>
+                    <td>
+                      <div class="transaction-amount-group">
+                        <span class="transaction-amount-field">
+                          <input form="{{ edit_form }}" name="amount" type="text" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]{1,2})?" value="{{ format_input(transaction.amount_minor) }}" aria-label="Spent" aria-describedby="{{ edit_form }}-unit {{ edit_form }}-feedback" required>
+                          <span id="{{ edit_form }}-unit">zł</span>
+                        </span>
+                        <span class="transaction-amount-feedback sr-only" id="{{ edit_form }}-feedback" role="status"></span>
+                      </div>
+                    </td>
+                    <td><input form="{{ edit_form }}" name="description" type="text" pattern=".*\S.*" value="{{ transaction.description }}" aria-label="Description" required></td>
+                    <td>
+                      <form class="transaction-edit-form" id="{{ edit_form }}" method="post" action="{{ url_for('edit_transaction', transaction_id=transaction.id) }}">
+                        <input type="hidden" name="fingerprint" value="{{ transaction.fingerprint }}">
+                        <input type="hidden" name="year" value="{{ year }}">
+                        {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                        <input type="hidden" name="page" value="{{ transaction_page }}">
+                        <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                        {{ transaction_query_inputs() }}
+                        <div class="transaction-edit-actions">
+                          <button type="submit">Save</button>
+                          <button class="secondary-button transaction-edit-cancel" type="button">Cancel</button>
+                        </div>
+                        <span class="review-error" role="alert" hidden></span>
+                      </form>
+                    </td>
                   </tr>
                 {% endfor %}
               </tbody>

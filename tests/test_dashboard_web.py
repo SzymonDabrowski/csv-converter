@@ -566,6 +566,107 @@ class DashboardWebTests(unittest.TestCase):
             list_transactions(self.database_path, 2026, 2)[0].amount_minor, -1470
         )
 
+    def test_edit_transaction_updates_values_and_selected_period(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        original = list_transactions(self.database_path, 2026)[0]
+        page = self.client.get("/?year=2026&month=11&filter_description=Shop")
+        self.assertIn(b"transaction-edit-open", page.data)
+        self.assertIn(b'class="transaction-edit-row" hidden', page.data)
+        self.assertIn(original.fingerprint.encode(), page.data)
+        self.assertIn(
+            ('id="edit-transaction-{}-unit">zł</span>'.format(original.id)).encode(),
+            page.data,
+        )
+        income_icon = re.search(
+            rb'class="income-edit-button"[^>]*>\s*(<svg.*?</svg>)',
+            page.data,
+            re.DOTALL,
+        )
+        transaction_icon = re.search(
+            rb'class="transaction-edit-open"[^>]*>\s*(<svg.*?</svg>)',
+            page.data,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(income_icon)
+        self.assertIsNotNone(transaction_icon)
+        self.assertEqual(income_icon.group(1), transaction_icon.group(1))
+        data = {
+            "fingerprint": original.fingerprint,
+            "transaction_date": "2027-01-02",
+            "category": "Transport",
+            "priority": "Nice to have",
+            "amount": "-12,34",
+            "description": "Refund",
+            "year": "2026",
+            "month": "11",
+        }
+        response = self.client.post(
+            "/transactions/{}/edit".format(original.id),
+            data=data,
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        saved = list_transactions(self.database_path, 2027)[0]
+        self.assertEqual(
+            (
+                saved.id,
+                saved.category,
+                saved.priority,
+                saved.amount_minor,
+                saved.description,
+            ),
+            (original.id, "Transport", "Nice to have", -1234, "Refund"),
+        )
+        new_page = self.client.get("/?year=2027&month=1")
+        self.assertIn(b"Refund", new_page.data)
+        self.assertIn(b"-12,34", new_page.data)
+        stale = self.client.post(
+            "/transactions/{}/edit".format(original.id),
+            data=data,
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(stale.status_code, 409)
+
+    def test_edit_transaction_rejects_invalid_fields_without_saving(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        original = list_transactions(self.database_path, 2026)[0]
+        data = {
+            "fingerprint": original.fingerprint,
+            "transaction_date": "2026-11-20",
+            "category": "Jedzenie",
+            "priority": "Essential",
+            "amount": "14,70",
+            "description": "Shop",
+        }
+        for field, value in (
+            ("transaction_date", "2026-02-30"),
+            ("category", "Not a category"),
+            ("priority", "Invalid"),
+            ("amount", "1.234"),
+            ("amount", "9" * 100),
+            ("description", "   "),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid = dict(data, **{field: value})
+                response = self.client.post(
+                    "/transactions/{}/edit".format(original.id),
+                    data=invalid,
+                    headers={"X-Requested-With": "XMLHttpRequest"},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    list_transactions(self.database_path, 2026)[0], original
+                )
+
     def test_transaction_table_paginates_by_selected_page_size(self):
         lines = [
             "01.{:02d}.2026\tJedzenie\tEssential\t1,00\tExpense {}\n".format(
