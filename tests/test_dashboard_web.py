@@ -39,6 +39,80 @@ class DashboardWebTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_delete_requires_confirmation_and_permanently_removes_transaction(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        url = "/transactions/{}/delete".format(transaction.id)
+        data = {"year": "2026", "month": "11", "fingerprint": transaction.fingerprint}
+        page = self.client.get("/?year=2026&month=11")
+        self.assertIn(b"Delete Shop from 2026-11-20", page.data)
+        self.assertIn(
+            b"Permanently delete this transaction. This cannot be undone.", page.data
+        )
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        response = self.client.post(url, data=data, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Confirm permanent deletion", response.get_json()["error"])
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+        data["confirm"] = "yes"
+        response = self.client.post(url, data=data, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"status": "deleted"})
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        self.assertEqual(
+            self.client.post(url, data=data, headers=headers).status_code, 409
+        )
+
+    def test_delete_respects_completed_periods(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "11", "action": "complete"},
+        )
+        page = self.client.get("/?year=2026&month=11")
+        self.assertRegex(
+            page.get_data(as_text=True),
+            r'class="transaction-delete-button"[^>]+disabled',
+        )
+        response = self.client.post(
+            "/transactions/{}/delete".format(transaction.id),
+            data={"confirm": "yes", "fingerprint": transaction.fingerprint},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("2026-11 is complete", response.get_json()["error"])
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+    def test_delete_without_javascript_redirects_to_transaction_view(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        response = self.client.post(
+            "/transactions/{}/delete".format(transaction.id),
+            data={
+                "confirm": "yes",
+                "fingerprint": transaction.fingerprint,
+                "year": "2026",
+                "month": "11",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Transaction permanently deleted.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
     def test_completion_requires_explicit_reopen_and_disables_editing(self):
         import_normalized_csv(
             self.database_path,

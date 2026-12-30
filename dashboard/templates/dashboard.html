@@ -872,7 +872,23 @@
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
                     <td>{{ transaction.description }}{% if transaction.duplicate_candidate %} <span class="badge duplicate">Possible duplicate</span>{% endif %}</td>
-                    <td><button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>{{ edit_icon() }}</button></td>
+                    <td>
+                      <div class="transaction-row-actions">
+                        <button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>{{ edit_icon() }}</button>
+                        <form class="transaction-delete-form" method="post" action="{{ url_for('remove_transaction', transaction_id=transaction.id) }}">
+                          <input type="hidden" name="fingerprint" value="{{ transaction.fingerprint }}">
+                          <input type="hidden" name="year" value="{{ year }}">
+                          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                          <input type="hidden" name="page" value="{{ transaction_page }}">
+                          <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                          {{ transaction_query_inputs() }}
+                          <noscript><label><input type="checkbox" name="confirm" value="yes" required> Permanently delete this transaction. This cannot be undone.</label></noscript>
+                          <button class="transaction-delete-button" type="submit" aria-label="Delete {{ transaction.description }} from {{ transaction.transaction_date }}" title="Delete transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4m2 0-.5 9.5h-7L4 4m2.5 2.5v4.5m3-4.5v4.5"></path></svg>
+                          </button>
+                        </form>
+                      </div>
+                    </td>
                   </tr>
                   <tr class="transaction-edit-row" hidden>
                     {% set edit_form = 'edit-transaction-' ~ transaction.id %}

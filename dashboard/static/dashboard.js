@@ -540,6 +540,10 @@ function updateTransactionChoiceSummary(dropdown) {
 const transactionAmountValues = new WeakMap();
 
 function initializeTransactionFilterControls(root, openPanels) {
+  if (root !== document) {
+    // DOMParser activates no-JavaScript form controls in refreshed fragments.
+    root.querySelectorAll("noscript").forEach((item) => item.remove());
+  }
   const toolbar = root.querySelector(".transaction-filter-toolbar");
   if (!toolbar) {
     return;
@@ -1036,6 +1040,68 @@ document.addEventListener("click", (event) => {
     row.hidden = true;
     row.previousElementSibling.hidden = false;
     row.previousElementSibling.querySelector(".transaction-edit-open").focus();
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".transaction-delete-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  if (
+    document.querySelector(".transaction-edit-row:not([hidden])") &&
+    !window.confirm("Deleting will discard the transaction edit in progress. Continue?")
+  ) {
+    return;
+  }
+  if (!window.confirm(
+    "Permanently delete this transaction? This cannot be undone. " +
+    "You will need to reimport it or add it manually to replace it.",
+  )) {
+    return;
+  }
+  const button = form.querySelector("button");
+  const feedback = document.querySelector(".transaction-page-error");
+  const data = new FormData(form);
+  data.set("confirm", "yes");
+  button.disabled = true;
+  feedback.hidden = true;
+  let deleted = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not delete this transaction.");
+    }
+    deleted = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    document.querySelector("#transaction-page-announcement").textContent =
+      "Transaction permanently deleted.";
+    document.querySelector("#transactions h2").focus();
+  } catch (error) {
+    feedback.textContent = deleted
+      ? "Transaction deleted, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!deleted) {
+      button.disabled = false;
+    }
   }
 });
 

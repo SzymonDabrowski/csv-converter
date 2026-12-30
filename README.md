@@ -199,6 +199,11 @@ amount, or description. Save or cancel the inline edit. Totals and charts update
 after saving; changing the date may move the row to another period. Edits do not
 change the source or keep an edit history.
 
+Use the delete icon to permanently remove a transaction after confirmation.
+This cannot be undone or restored from duplicate recovery; reimport the original
+bank export or add the transaction manually if needed. Completed periods must be
+reopened first.
+
 The dashboard retains each imported transaction's original converted
 fingerprint. If the same converted row is imported again after an edit, both
 transactions are flagged for duplicate review, even if their current values or
