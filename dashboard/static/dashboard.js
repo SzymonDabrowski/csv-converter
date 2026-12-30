@@ -86,6 +86,28 @@ document.querySelectorAll(".inline-income-form").forEach((form) => {
   });
 });
 
+const importDialog = document.querySelector("#import-dialog");
+if (importDialog) {
+  const form = importDialog.querySelector(".import-form");
+  const dropzone = form.querySelector(".import-dropzone");
+  const input = dropzone.querySelector("input");
+  const status = dropzone.querySelector(".import-file-status");
+  const prompt = status.textContent;
+  function showSelectedFiles() {
+    const names = Array.from(input.files, (file) => file.name);
+    status.textContent = names.join(", ") || prompt;
+  }
+  input.addEventListener("change", showSelectedFiles);
+  input.addEventListener("dragenter", () => dropzone.classList.add("is-dragging"));
+  ["dragleave", "drop"].forEach((type) => {
+    input.addEventListener(type, () => dropzone.classList.remove("is-dragging"));
+  });
+  importDialog.addEventListener("close", () => {
+    form.reset();
+    showSelectedFiles();
+  });
+}
+
 const settingsDialog = document.querySelector("#settings-dialog");
 if (settingsDialog) {
   const menu = settingsDialog.querySelector("#settings-menu");
@@ -138,6 +160,21 @@ function initializeMonthlyChart(section) {
     }),
   );
   let highlightedPriority = "";
+  const chartValues = Array.from(monthlyChart.querySelectorAll(".chart-value"));
+  const chartLabels = Array.from(monthlyChart.querySelectorAll(".chart-label"));
+  new ResizeObserver(() => {
+    // Measure the untilted text, then tilt only what does not fit.
+    monthlyChart.classList.remove("has-tilted-values", "has-tilted-labels");
+    const valuesClipped = chartValues.some(
+      (value) => value.scrollWidth > value.clientWidth,
+    );
+    const labelBounds = chartLabels.map((label) => label.getBoundingClientRect());
+    const labelsCrowded = labelBounds.some(
+      (bounds, index) => index > 0 && bounds.left - labelBounds[index - 1].right < 2,
+    );
+    monthlyChart.classList.toggle("has-tilted-values", valuesClipped);
+    monthlyChart.classList.toggle("has-tilted-labels", labelsCrowded);
+  }).observe(monthlyChart);
   const initialUrl = new URL(window.location.href);
   const initialPriority = Array.from(priorityButtons).find(
     (button) =>
@@ -423,8 +460,9 @@ function showChartTooltip(event) {
   tooltip.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - tooltipBounds.width - 8))}px`;
   tooltip.style.top = `${Math.max(8, Math.min(y + 12, window.innerHeight - tooltipBounds.height - 8))}px`;
   if (target.classList.contains("balance-point-target")) {
+    // The line under the chart has room for one row only.
     document.querySelector("#savings-hover-detail").textContent =
-      target.dataset.chartTooltip;
+      target.dataset.chartTooltip.replace("\n", " - ").replace(/\n/g, ", ");
   }
 }
 
@@ -500,8 +538,27 @@ function updateTransactionChoiceSummary(dropdown) {
 }
 
 const transactionAmountValues = new WeakMap();
+const selectedTransactions = new Map();
+let allMatchingSelected = false;
 
 function initializeTransactionFilterControls(root, openPanels) {
+  if (root !== document) {
+    // DOMParser activates no-JavaScript form controls in refreshed fragments.
+    root.querySelectorAll("noscript").forEach((item) => item.remove());
+  }
+  selectedTransactions.clear();
+  allMatchingSelected = false;
+  const pages = root.id === "transaction-pages"
+    ? root : root.querySelector("#transaction-pages");
+  if (pages) {
+    const bulkToolbar = pages.querySelector(".transaction-bulk-toolbar");
+    if (bulkToolbar) {
+      bulkToolbar.hidden = false;
+      pages.querySelectorAll(".transaction-selection-cell").forEach((cell) => {
+        cell.hidden = false;
+      });
+    }
+  }
   const toolbar = root.querySelector(".transaction-filter-toolbar");
   if (!toolbar) {
     return;
@@ -540,6 +597,9 @@ function updateDashboardSections(refreshedDocument, selectors) {
         );
       }
       currentSection.replaceWith(refreshedSection);
+      if (selector === "#cumulative-savings") {
+        syncSavingsComparisonToggle();
+      }
       if (selector === "#monthly-spending") {
         initializeMonthlyChart(refreshedSection);
       } else if (selector === "#spending-breakdown") {
@@ -552,6 +612,184 @@ function updateDashboardSections(refreshedDocument, selectors) {
     }
   });
 }
+
+function updateManualTransactionRows(form) {
+  const removeButtons = form.querySelectorAll(".manual-transaction-remove");
+  const count = removeButtons.length;
+  removeButtons.forEach((button) => {
+    button.disabled = count === 1;
+  });
+  form.querySelector(".manual-transaction-submit").textContent =
+    count === 1 ? "Add transaction" : `Add ${count} transactions`;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(
+    ".manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel",
+  );
+  if (!button) {
+    return;
+  }
+  const form = button.closest("form");
+  const rows = form.querySelector(".manual-transaction-rows");
+  if (button.classList.contains("manual-transaction-cancel")) {
+    while (rows.children.length > 1) {
+      rows.lastElementChild.remove();
+    }
+    form.reset();
+    const amount = form.querySelector(".transaction-amount-field input");
+    transactionAmountValues.delete(amount);
+    amount.classList.remove("transaction-amount-rejected");
+    form.querySelector(".review-error").hidden = true;
+    form.querySelector(".manual-transaction-status").textContent = "";
+    const details = form.closest("details");
+    details.open = false;
+    details.querySelector("summary").focus();
+  } else if (button.classList.contains("manual-transaction-add")) {
+    const previous = rows.lastElementChild;
+    const row = previous.cloneNode(true);
+    row.querySelectorAll("input").forEach((input) => {
+      input.value = input.type === "date"
+        ? previous.querySelector("input[type='date']").value
+        : "";
+      input.classList.remove("transaction-amount-rejected");
+    });
+    row.querySelector(".transaction-amount-feedback").textContent = "";
+    row.querySelectorAll("select").forEach((select) => {
+      select.selectedIndex = 0;
+    });
+    rows.append(row);
+    row.querySelector("select").focus();
+  } else {
+    const row = button.closest(".manual-transaction-row");
+    const neighbour = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    neighbour.querySelector("input").focus();
+  }
+  updateManualTransactionRows(form);
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".manual-transaction-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  if (
+    document.querySelector(".transaction-edit-row:not([hidden])") &&
+    !window.confirm("Adding transactions will discard the transaction edit in progress. Continue?")
+  ) {
+    return;
+  }
+  const data = new FormData(form);
+  const controls = Array.from(form.querySelectorAll("input, select, button"), (control) => [
+    control, control.disabled,
+  ]);
+  const feedback = form.querySelector(".review-error");
+  const status = form.querySelector(".manual-transaction-status");
+  feedback.hidden = true;
+  status.textContent = "";
+  controls.forEach(([control]) => { control.disabled = true; });
+  let saved = false;
+  let rejected = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      rejected = response.status >= 400 && response.status < 500;
+      throw new Error(result.error || "Could not add transactions.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const oldTop = form.getBoundingClientRect().top;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    const refreshedForm = document.querySelector(".manual-transaction-form");
+    if (refreshedForm) {
+      refreshedForm.closest("details").open = true;
+      refreshedForm.querySelector(".manual-transaction-status").textContent = result.message;
+      window.scrollBy(0, refreshedForm.getBoundingClientRect().top - oldTop);
+      refreshedForm.querySelector(".manual-transaction-submit").focus({ preventScroll: true });
+    } else {
+      document.querySelector("#transaction-page-announcement").textContent = result.message;
+    }
+  } catch (error) {
+    const currentForm = form.isConnected
+      ? form : document.querySelector(".manual-transaction-form");
+    const errorFeedback = currentForm
+      ? currentForm.querySelector(".review-error")
+      : document.querySelector(".transaction-page-error");
+    errorFeedback.textContent = saved
+      ? "Transactions added, but the dashboard could not refresh. Reload the page."
+      : rejected
+        ? error.message
+        : "Could not confirm whether transactions were added. Reload the page before trying again.";
+    errorFeedback.hidden = false;
+    if (rejected && form.isConnected) {
+      controls.forEach(([control, wasDisabled]) => { control.disabled = wasDisabled; });
+    } else if (!rejected && currentForm) {
+      currentForm.querySelector(".manual-transaction-submit").disabled = true;
+    }
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const row = event.target.closest(".monthly-savings tbody tr");
+  if (!row || event.target.closest("a") || window.getSelection().toString()) {
+    return;
+  }
+  const link = row.querySelector("a");
+  if (event.ctrlKey || event.metaKey) {
+    window.open(link.href, "_blank", "noopener");
+  } else {
+    link.click();
+  }
+});
+
+const SAVINGS_COMPARISON_KEY = "showSavingsComparison";
+
+// The class lives on <html> so that it survives section refreshes.
+function syncSavingsComparisonToggle() {
+  const toggle = document.querySelector("#savings-comparison-toggle");
+  if (toggle) {
+    // A disabled switch hides the comparison without forgetting the preference.
+    let preferred = false;
+    try {
+      preferred = localStorage.getItem(SAVINGS_COMPARISON_KEY) === "true";
+    } catch (error) {
+      preferred = document.documentElement.classList.contains("show-savings-comparison");
+    }
+    toggle.checked = preferred && !toggle.disabled;
+    document.documentElement.classList.toggle("show-savings-comparison", toggle.checked);
+  }
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "savings-comparison-toggle") {
+    return;
+  }
+  document.documentElement.classList.toggle("show-savings-comparison", event.target.checked);
+  try {
+    localStorage.setItem(SAVINGS_COMPARISON_KEY, event.target.checked);
+  } catch (error) {
+    // Storage can be blocked; the switch still works until the page reloads.
+  }
+});
+
+syncSavingsComparisonToggle();
 
 let paginationController = null;
 initializeTransactionFilterControls(document, []);
@@ -679,7 +917,7 @@ document.addEventListener("input", (event) => {
   const feedback = input.closest(".transaction-amount-group")
     .querySelector(".transaction-amount-feedback");
   if (!/^-?(?:[0-9]+(?:,[0-9]{0,2})?)?$/.test(normalized)) {
-    input.value = transactionAmountValues.get(input);
+    input.value = transactionAmountValues.get(input) || "";
     const position = Math.min(start, input.value.length);
     input.setSelectionRange(position, position);
     input.classList.add("transaction-amount-rejected");
@@ -773,7 +1011,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest(".transaction-filter-actions a");
+  const link = event.target.closest(".transaction-filter-actions a, .transaction-filter-clear");
   if (
     !link || event.defaultPrevented || event.button !== 0 ||
     event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
@@ -783,7 +1021,9 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   loadTransactionPage(
     new URL(link.href), ".transaction-filters", true,
-    "[data-filter-apply='filters']",
+    link.dataset.clear
+      ? `[aria-controls='${link.dataset.clear}']`
+      : "[data-filter-apply='filters']",
   );
 });
 
@@ -859,6 +1099,319 @@ function updateClassifiedDashboard(refreshedDocument) {
     "#flash-messages",
   ]);
 }
+
+function resetTransactionEdit(row) {
+  row.querySelector("form").reset();
+  const amount = row.querySelector(".transaction-amount-field input");
+  transactionAmountValues.set(amount, amount.value);
+  amount.classList.remove("transaction-amount-rejected");
+  row.querySelector(".transaction-amount-feedback").textContent = "";
+  row.querySelector(".review-error").hidden = true;
+}
+
+document.addEventListener("click", (event) => {
+  const open = event.target.closest(".transaction-edit-open");
+  if (open) {
+    const active = document.querySelector(".transaction-edit-row:not([hidden])");
+    if (active) {
+      if (!window.confirm("Discard the current transaction edit?")) {
+        return;
+      }
+      resetTransactionEdit(active);
+      active.hidden = true;
+      active.previousElementSibling.hidden = false;
+    }
+    const row = open.closest("tr");
+    row.hidden = true;
+    row.nextElementSibling.hidden = false;
+    row.nextElementSibling.querySelector("input").focus();
+    return;
+  }
+  const cancel = event.target.closest(".transaction-edit-cancel");
+  if (cancel) {
+    const row = cancel.closest("tr");
+    resetTransactionEdit(row);
+    row.hidden = true;
+    row.previousElementSibling.hidden = false;
+    row.previousElementSibling.querySelector(".transaction-edit-open").focus();
+  }
+});
+
+function updateTransactionSelection() {
+  const pages = document.querySelector("#transaction-pages");
+  const toolbar = pages.querySelector(".transaction-bulk-toolbar");
+  if (!toolbar) {
+    return;
+  }
+  const locked = toolbar.dataset.periodLocked === "true";
+  const rows = Array.from(pages.querySelectorAll(".transaction-select-row"));
+  rows.forEach((row) => { row.checked = selectedTransactions.has(row.value); });
+  const selectedOnPage = rows.filter((row) => row.checked).length;
+  const selectPage = pages.querySelector(".transaction-select-page");
+  selectPage.checked = selectedOnPage === rows.length && rows.length > 0;
+  selectPage.indeterminate = selectedOnPage > 0 && selectedOnPage < rows.length;
+  toolbar.querySelector(".transaction-selection-count").textContent =
+    `${selectedTransactions.size} selected`;
+  const matchingCount = Number(toolbar.dataset.matchingCount);
+  if (!selectedTransactions.size) {
+    allMatchingSelected = false;
+  } else if (selectedTransactions.size === matchingCount) {
+    allMatchingSelected = true;
+  }
+  toolbar.querySelector(".transaction-select-matching").textContent = allMatchingSelected
+    ? "Unselect all" : `Select all ${matchingCount} matching`;
+  toolbar.querySelector(".transaction-clear-selection").hidden =
+    !selectedTransactions.size || allMatchingSelected;
+  toolbar.querySelector(".transaction-clear-selection").disabled = locked;
+  toolbar.querySelector(".transaction-delete-selected").disabled =
+    locked || !selectedTransactions.size;
+}
+
+document.addEventListener("change", (event) => {
+  const row = event.target.closest(".transaction-select-row");
+  const selectPage = event.target.closest(".transaction-select-page");
+  if (row) {
+    if (row.checked) {
+      selectedTransactions.set(row.value, row.dataset.fingerprint);
+    } else {
+      selectedTransactions.delete(row.value);
+    }
+  } else if (selectPage) {
+    document.querySelectorAll("#transaction-pages .transaction-select-row").forEach((item) => {
+      if (selectPage.checked) {
+        selectedTransactions.set(item.value, item.dataset.fingerprint);
+      } else {
+        selectedTransactions.delete(item.value);
+      }
+    });
+  } else {
+    return;
+  }
+  updateTransactionSelection();
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest(
+    ".transaction-select-matching, .transaction-clear-selection, .transaction-delete-selected",
+  );
+  if (!button) {
+    return;
+  }
+  const pages = button.closest("#transaction-pages");
+  if (button.classList.contains("transaction-clear-selection")) {
+    selectedTransactions.clear();
+    allMatchingSelected = false;
+    updateTransactionSelection();
+    return;
+  }
+  if (button.classList.contains("transaction-select-matching")) {
+    if (allMatchingSelected) {
+      selectedTransactions.clear();
+      allMatchingSelected = false;
+    } else {
+      JSON.parse(pages.querySelector(".transaction-selection-snapshot").textContent)
+        .transactions.forEach(([id, fingerprint]) => { selectedTransactions.set(id, fingerprint); });
+      allMatchingSelected = true;
+    }
+    updateTransactionSelection();
+    return;
+  }
+  if (
+    document.querySelector(
+      ".transaction-edit-row:not([hidden]), .manual-transaction[open], .income-edit-actions:not([hidden])",
+    ) &&
+    !window.confirm("Deleting will discard an edit or manual entry in progress. Continue?")
+  ) {
+    return;
+  }
+  const transactions = Array.from(selectedTransactions);
+  if (!transactions.length || !window.confirm(
+    `Permanently delete ${transactions.length} selected transaction(s)? ` +
+    "This cannot be undone. You will need to reimport them or add them manually to replace them.",
+  )) {
+    return;
+  }
+  const controls = Array.from(
+    pages.querySelectorAll(".transaction-bulk-toolbar button, .transaction-select-row, .transaction-select-page"),
+    (control) => [control, control.disabled],
+  );
+  const feedback = document.querySelector(".transaction-page-error");
+  feedback.hidden = true;
+  controls.forEach(([control]) => { control.disabled = true; });
+  let deleted = false;
+  let rejected = false;
+  try {
+    const response = await fetch(button.closest(".transaction-bulk-toolbar").dataset.deleteUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        confirm: true,
+        transactions,
+        revision: JSON.parse(pages.querySelector(".transaction-selection-snapshot").textContent)
+          .revision,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      rejected = response.status >= 400 && response.status < 500;
+      throw new Error(result.error || "Could not delete the selected transactions.");
+    }
+    deleted = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const oldTop = pages.getBoundingClientRect().top;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    const refreshedPages = document.querySelector("#transaction-pages");
+    window.scrollBy(0, refreshedPages.getBoundingClientRect().top - oldTop);
+    document.querySelector("#transaction-page-announcement").textContent =
+      `${result.deleted} transaction(s) permanently deleted.`;
+    document.querySelector("#transactions h2").focus({ preventScroll: true });
+  } catch (error) {
+    const currentFeedback = feedback.isConnected
+      ? feedback : document.querySelector(".transaction-page-error");
+    currentFeedback.textContent = deleted
+      ? "Transactions deleted, but the dashboard could not refresh. Reload the page."
+      : rejected
+        ? error.message
+        : "Could not confirm whether transactions were deleted. Reload the page before trying again.";
+    currentFeedback.hidden = false;
+    if (rejected && pages.isConnected) {
+      controls.forEach(([control, wasDisabled]) => { control.disabled = wasDisabled; });
+    } else if (!rejected) {
+      const currentButton = document.querySelector(".transaction-delete-selected");
+      if (currentButton) {
+        currentButton.disabled = true;
+      }
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".transaction-delete-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  if (
+    document.querySelector(".transaction-edit-row:not([hidden])") &&
+    !window.confirm("Deleting will discard the transaction edit in progress. Continue?")
+  ) {
+    return;
+  }
+  if (!window.confirm(
+    "Permanently delete this transaction? This cannot be undone. " +
+    "You will need to reimport it or add it manually to replace it.",
+  )) {
+    return;
+  }
+  const button = form.querySelector("button");
+  const feedback = document.querySelector(".transaction-page-error");
+  const data = new FormData(form);
+  data.set("confirm", "yes");
+  button.disabled = true;
+  feedback.hidden = true;
+  let deleted = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not delete this transaction.");
+    }
+    deleted = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    document.querySelector("#transaction-page-announcement").textContent =
+      "Transaction permanently deleted.";
+    document.querySelector("#transactions h2").focus();
+  } catch (error) {
+    feedback.textContent = deleted
+      ? "Transaction deleted, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!deleted) {
+      button.disabled = false;
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".transaction-edit-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  const row = form.closest("tr");
+  const feedback = form.querySelector(".review-error");
+  const controls = Array.from(row.querySelectorAll("input, select, button"));
+  const data = new FormData(form);
+  controls.forEach((control) => { control.disabled = true; });
+  feedback.hidden = true;
+  let saved = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not update this transaction.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const rowId = row.previousElementSibling.id;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    document.querySelector("#transaction-page-announcement").textContent =
+      "Transaction updated.";
+    const updatedRow = document.getElementById(rowId);
+    if (updatedRow) {
+      updatedRow.querySelector(".transaction-edit-open").focus();
+    } else {
+      document.querySelector("#transactions h2").focus();
+    }
+  } catch (error) {
+    feedback.textContent = saved
+      ? "Transaction saved, but the dashboard could not refresh. Reload the page."
+      : error.message;
+    feedback.hidden = false;
+    if (!saved) {
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+});
 
 function updateRecoverySection(refreshedDocument) {
   const openIds = Array.from(

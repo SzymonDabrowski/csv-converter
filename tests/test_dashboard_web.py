@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import tempfile
@@ -17,6 +18,8 @@ from dashboard.finance import (
 )
 from dashboard.store import (
     ConverterImportSummary,
+    clear_imported_data,
+    duplicate_recovery_revision,
     import_converter_outputs,
     import_normalized_csv,
     list_duplicate_groups,
@@ -38,6 +41,280 @@ class DashboardWebTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_bulk_delete_snapshot_includes_all_filtered_pages(self):
+        rows = "".join(
+            "01.02.2026\tJedzenie\tEssential\t1,00\tMatch {}\n".format(number)
+            for number in range(27)
+        )
+        import_normalized_csv(
+            self.database_path,
+            rows + "01.02.2026\tJedzenie\tEssential\t2,00\tOther\n",
+            "bank.csv",
+        )
+        page = self.client.get("/?year=2026&month=2&filter_description=Match")
+        match = re.search(
+            rb'<script type="application/json" class="transaction-selection-snapshot">(.*?)</script>',
+            page.data,
+        )
+        snapshot = json.loads(match.group(1))
+        selected = snapshot["transactions"]
+        self.assertEqual(len(selected), 27)
+        self.assertEqual(
+            len(re.findall(rb'class="transaction-select-row"', page.data)), 25
+        )
+        self.assertEqual(
+            self.client.post(
+                "/transactions/delete-bulk", json={"transactions": selected}
+            ).status_code,
+            400,
+        )
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, **snapshot},
+        )
+        self.assertEqual(response.get_json(), {"deleted": 27})
+        remaining = list_transactions(self.database_path, 2026)
+        self.assertEqual([item.description for item in remaining], ["Other"])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+
+    def test_bulk_delete_rejects_locks_stale_and_invalid_input(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tOpen\n"
+            "01.03.2026\tJedzenie\tEssential\t2,00\tLocked\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        selection = [[str(item.id), item.fingerprint] for item in transactions]
+        revision = str(duplicate_recovery_revision(self.database_path))
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "3", "action": "complete"},
+        )
+        locked_page = self.client.get("/?year=2026&month=3").get_data(as_text=True)
+        self.assertRegex(
+            locked_page,
+            r'class="secondary-button transaction-select-matching"[^>]*disabled',
+        )
+        self.assertRegex(locked_page, r'class="transaction-select-page"[^>]*disabled')
+        self.assertRegex(locked_page, r'class="transaction-select-row"[^>]*disabled')
+        self.assertRegex(locked_page, r'class="transaction-selection-count"[^>]*hidden')
+        year_page = self.client.get("/?year=2026").get_data(as_text=True)
+        self.assertRegex(
+            year_page,
+            r'class="secondary-button transaction-select-matching"(?![^>]*disabled)',
+        )
+        self.assertRegex(
+            year_page, r'class="transaction-selection-count"(?![^>]*hidden)'
+        )
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, "transactions": selection, "revision": revision},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("No transactions deleted.", response.get_json()["error"])
+        self.assertIn("2026-03", response.get_json()["error"])
+        stale = [[selection[0][0], "stale"], selection[1]]
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={"confirm": True, "transactions": stale, "revision": revision},
+        )
+        self.assertEqual(response.status_code, 409)
+        for invalid in (
+            [],
+            [["bad", "x"]],
+            [[True, "x"]],
+            [selection[0], selection[0]],
+        ):
+            response = self.client.post(
+                "/transactions/delete-bulk",
+                json={"confirm": True, "transactions": invalid, "revision": revision},
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(list_transactions(self.database_path, 2026), transactions)
+        self.client.post(
+            "/period/complete", data={"year": "2026", "action": "complete"}
+        )
+        locked_year = self.client.get("/?year=2026").get_data(as_text=True)
+        self.assertRegex(
+            locked_year,
+            r'class="secondary-button transaction-select-matching"[^>]*disabled',
+        )
+        self.assertRegex(locked_year, r'class="transaction-selection-count"[^>]*hidden')
+
+    def test_bulk_delete_rejects_reused_ids_with_identical_fingerprints(self):
+        row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        revision = str(duplicate_recovery_revision(self.database_path))
+        clear_imported_data(self.database_path)
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        self.assertEqual(list_transactions(self.database_path, 2026)[0], transaction)
+        response = self.client.post(
+            "/transactions/delete-bulk",
+            json={
+                "confirm": True,
+                "transactions": [[str(transaction.id), transaction.fingerprint]],
+                "revision": revision,
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+    def test_delete_requires_confirmation_and_permanently_removes_transaction(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        url = "/transactions/{}/delete".format(transaction.id)
+        data = {"year": "2026", "month": "11", "fingerprint": transaction.fingerprint}
+        page = self.client.get("/?year=2026&month=11")
+        self.assertIn(b"Delete Shop from 2026-11-20", page.data)
+        self.assertIn(
+            b"Permanently delete this transaction. This cannot be undone.", page.data
+        )
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        response = self.client.post(url, data=data, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Confirm permanent deletion", response.get_json()["error"])
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+        data["confirm"] = "yes"
+        response = self.client.post(url, data=data, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"status": "deleted"})
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        self.assertEqual(
+            self.client.post(url, data=data, headers=headers).status_code, 409
+        )
+
+    def test_delete_respects_completed_periods(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "11", "action": "complete"},
+        )
+        page = self.client.get("/?year=2026&month=11")
+        self.assertRegex(
+            page.get_data(as_text=True),
+            r'class="transaction-delete-button"[^>]+disabled',
+        )
+        response = self.client.post(
+            "/transactions/{}/delete".format(transaction.id),
+            data={"confirm": "yes", "fingerprint": transaction.fingerprint},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("2026-11 is complete", response.get_json()["error"])
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+    def test_delete_without_javascript_redirects_to_transaction_view(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        response = self.client.post(
+            "/transactions/{}/delete".format(transaction.id),
+            data={
+                "confirm": "yes",
+                "fingerprint": transaction.fingerprint,
+                "year": "2026",
+                "month": "11",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Transaction permanently deleted.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_completion_requires_explicit_reopen_and_disables_editing(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n",
+            "bank.csv",
+        )
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Complete - read-only", response.data)
+        self.assertIn(b'name="confirm" value="yes" required', response.data)
+        self.assertRegex(
+            response.get_data(as_text=True),
+            r'class="transaction-edit-open"[^>]+disabled',
+        )
+        self.assertNotIn(b'class="manual-transaction-form"', response.data)
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "reopen"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Confirm that you want to reopen", response.data)
+        self.assertIn(b"Complete - read-only", response.data)
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "reopen", "confirm": "yes"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Open for edits", response.data)
+        self.assertIn(b'class="manual-transaction-form"', response.data)
+
+    def test_completion_blocks_direct_transaction_request(self):
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+        )
+        response = self.client.post(
+            "/transactions/add",
+            data={
+                "year": "2026",
+                "month": "2",
+                "transaction_date": "2026-02-01",
+                "category": "Jedzenie",
+                "priority": "Essential",
+                "amount": "1",
+                "description": "Shop",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"2026-02 is complete and read-only", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_monthly_overrides_allow_open_months_when_another_is_complete(self):
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+        )
+        response = self.client.get("/?year=2026")
+        self.assertRegex(
+            response.get_data(as_text=True), r'name="salary_one_2"[^>]+disabled'
+        )
+        self.assertIn(b"February (done)", response.data)
+        response = self.client.post(
+            "/budget/months",
+            data={
+                "year": "2026",
+                "salary_one_1": "12",
+                "salary_two_1": "",
+                "mortgage_1": "",
+                "forecast_1": "",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Monthly overrides saved.", response.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 1).salary_one_minor, 1200
+        )
 
     def test_dashboard_renders_local_year_month_and_forecast_views(self):
         import_normalized_csv(
@@ -132,6 +409,12 @@ class DashboardWebTests(unittest.TestCase):
                 self.assertIn(b'data-settings-target="year"', dialog)
                 self.assertIn(b'data-settings-target="months"', dialog)
                 self.assertIn(b'data-settings-target="recovery"', dialog)
+                self.assertIn(b'data-settings-target="clear"', dialog)
+                self.assertIn(b'action="/data/clear"', dialog)
+                import_dialog = response.data.split(b'id="import-dialog"', 1)[1].split(
+                    b"</dialog>", 1
+                )[0]
+                self.assertNotIn(b'action="/data/clear"', import_dialog)
                 self.assertIn(b"Monthly overrides for 2026", dialog)
                 self.assertIn(b'name="salary_one_1"', dialog)
                 self.assertIn(b'name="forecast_12"', dialog)
@@ -252,10 +535,77 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'class="balance-gridline"', response.data)
         self.assertIn(b'class="balance-axis-label"', response.data)
         self.assertIn(b'id="savings-hover-detail"', response.data)
-        self.assertIn(b'data-chart-tooltip="Jan:', response.data)
+        self.assertIn(b'data-chart-tooltip="January\n', response.data)
         self.assertIn(b'class="balance-point-target"', response.data)
         self.assertIn(b'<text x="0"', response.data)
         self.assertIn(b"Forecast", response.data)
+
+    def test_savings_comparison_adds_forecast_to_opening_amount(self):
+        save_budget_defaults(self.database_path, 100000, 0, 0, 30000)
+        save_year_settings(self.database_path, 2020, 50000, 30000)
+        page = self.client.get("/?year=2020").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        january = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
+
+        # No January transactions: actual is 1 500,00 against a forecast 800,00.
+        self.assertIn("1 500,00 zł", january)
+        self.assertIn("800,00 zł", january)
+        self.assertIn("+700,00 zł", january)
+        self.assertIn(
+            "January\nActual: 1 500,00 zł\nPlan: 800,00 zł\nDifference: +700,00 zł",
+            page,
+        )
+
+    def test_savings_comparison_plan_is_the_same_in_a_month_view(self):
+        save_budget_defaults(self.database_path, 100000, 0, 0, 30000)
+        save_year_settings(self.database_path, 2020, 50000, 30000)
+        page = self.client.get("/?year=2020&month=2").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        rows = table.split("<tbody>", 1)[1].split("</tr>")
+
+        # Plan: 800,00, 1 100,00, 1 400,00 regardless of the selected month.
+        self.assertIn("800,00 zł", rows[0])
+        self.assertIn("1 400,00 zł", rows[2])
+        self.assertIn("+2 100,00 zł", rows[2])
+        self.assertIn("February: 1 400,00 zł ahead of plan", page)
+
+    def test_savings_comparison_is_disabled_without_anything_to_compare(self):
+        page = self.client.get("/?year=9998").get_data(as_text=True)
+        table = page.split('<table class="monthly-savings">', 1)[1]
+        january = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
+
+        self.assertIn(">-</td>", january)
+        self.assertIn("January\nProjected: ", page)
+        self.assertRegex(page, r'id="savings-comparison-toggle"[^>]* disabled')
+
+    def test_savings_chart_edge_hover_bands_fit_within_chart(self):
+        page = self.client.get("/?year=2020").get_data(as_text=True)
+        charts = re.findall(r'<svg class="balance-chart".*?</svg>', page, re.S)
+        self.assertEqual(len(charts), 2)
+        for chart in charts:
+            view_width = float(re.search(r'viewBox="0 0 ([^ ]+) 224"', chart).group(1))
+            grid = re.search(r'<line x1="([^"]+)" y1="[^"]+" x2="([^"]+)"', chart)
+            grid_start, grid_end = map(float, grid.groups())
+            bands = re.findall(
+                r'<rect x="([^"]+)" y="0" width="([^"]+)" height="224" '
+                r'class="balance-point-target"',
+                chart,
+            )
+            points = re.findall(
+                r'<circle cx="([^"]+)" cy="[^"]+" r="[^"]+" '
+                r'class="balance-point (?:forecast-point)?"',
+                chart,
+            )
+            self.assertEqual(len(bands), 12)
+            self.assertEqual(len(points), 12)
+            for index in (0, 11):
+                start, width = map(float, bands[index])
+                self.assertAlmostEqual(start + width / 2, float(points[index]))
+                self.assertGreaterEqual(start, 0)
+                self.assertLessEqual(start + width, view_width - 16 + 1e-8)
+            self.assertAlmostEqual(float(bands[0][1]), float(bands[-1][1]))
+            self.assertAlmostEqual(float(points[0]), grid_start)
+            self.assertAlmostEqual(float(points[-1]), grid_end)
 
     def test_savings_chart_scale_tracks_balances_without_forcing_zero(self):
         cases = (
@@ -352,13 +702,30 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'data-total-height="125"', february)
         self.assertIn(b'data-positive-height="125"', february)
 
+    def test_monthly_spending_chart_axis_uses_zero_and_round_values(self):
+        cases = (
+            (1200000, [("0 zł", 0.0), ("5 000 zł", 62.5), ("10 000 zł", 125.0)]),
+            (0, [("0 zł", 0.0)]),
+        )
+        for income, expected in cases:
+            with self.subTest(income=income):
+                save_budget_defaults(self.database_path, income, 0, 0, 0)
+                page = self.client.get("/?year=2098").get_data(as_text=True)
+                ticks = re.findall(
+                    r'class="year-chart-tick" style="bottom: ([^p]+)px"><span>([^<]+)<',
+                    page,
+                )
+                self.assertEqual(
+                    [(label, float(offset)) for offset, label in ticks], expected
+                )
+
     def test_monthly_spending_scale_includes_forecasts(self):
         save_budget_defaults(
             self.database_path,
-            salary_one_minor=0,
+            salary_one_minor=20000,
             salary_two_minor=0,
             mortgage_minor=0,
-            forecast_minor=20000,
+            forecast_minor=0,
         )
         import_normalized_csv(
             self.database_path,
@@ -435,6 +802,62 @@ class DashboardWebTests(unittest.TestCase):
         year_response = self.client.get("/?year=2026")
         self.assertIn(b"Imported transactions:</strong> 0", year_response.data)
 
+    def test_manual_transaction_form_adds_several_rows_at_once(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-12-01"],
+            "category": ["Jedzenie", "Transport"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post("/transactions/add", data=data)
+
+        self.assertEqual(urlparse(response.location).query, "year=2026")
+        saved = list_transactions(self.database_path, 2026)
+        self.assertEqual({item.description for item in saved}, {"Shop", "Bus"})
+
+    def test_manual_transaction_rows_are_all_rejected_if_one_is_invalid(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-11-21"],
+            "category": ["Jedzenie", "Invalid"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post(
+            "/transactions/add", data=data, follow_redirects=True
+        )
+
+        self.assertIn(b"Row 2: Choose a valid transaction category.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_async_manual_transactions_report_success_and_atomic_errors(self):
+        data = {
+            "year": "2026",
+            "month": "11",
+            "transaction_date": ["2026-11-20", "2026-12-01"],
+            "category": ["Jedzenie", "Invalid"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        response = self.client.post("/transactions/add", data=data, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Row 2:", response.get_json()["error"])
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+        data["category"][1] = "Transport"
+        response = self.client.post("/transactions/add", data=data, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"message": "2 transactions added."})
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+        self.assertNotIn(
+            b"transactions added.", self.client.get("/?year=2026&month=11").data
+        )
+
     def test_manual_transaction_rejects_invalid_category(self):
         response = self.client.post(
             "/transactions/add",
@@ -473,6 +896,107 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(
             list_transactions(self.database_path, 2026, 2)[0].amount_minor, -1470
         )
+
+    def test_edit_transaction_updates_values_and_selected_period(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        original = list_transactions(self.database_path, 2026)[0]
+        page = self.client.get("/?year=2026&month=11&filter_description=Shop")
+        self.assertIn(b"transaction-edit-open", page.data)
+        self.assertIn(b'class="transaction-edit-row" hidden', page.data)
+        self.assertIn(original.fingerprint.encode(), page.data)
+        self.assertIn(
+            ('id="edit-transaction-{}-unit">zł</span>'.format(original.id)).encode(),
+            page.data,
+        )
+        income_icon = re.search(
+            rb'class="income-edit-button"[^>]*>\s*(<svg.*?</svg>)',
+            page.data,
+            re.DOTALL,
+        )
+        transaction_icon = re.search(
+            rb'class="transaction-edit-open"[^>]*>\s*(<svg.*?</svg>)',
+            page.data,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(income_icon)
+        self.assertIsNotNone(transaction_icon)
+        self.assertEqual(income_icon.group(1), transaction_icon.group(1))
+        data = {
+            "fingerprint": original.fingerprint,
+            "transaction_date": "2027-01-02",
+            "category": "Transport",
+            "priority": "Nice to have",
+            "amount": "-12,34",
+            "description": "Refund",
+            "year": "2026",
+            "month": "11",
+        }
+        response = self.client.post(
+            "/transactions/{}/edit".format(original.id),
+            data=data,
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+        saved = list_transactions(self.database_path, 2027)[0]
+        self.assertEqual(
+            (
+                saved.id,
+                saved.category,
+                saved.priority,
+                saved.amount_minor,
+                saved.description,
+            ),
+            (original.id, "Transport", "Nice to have", -1234, "Refund"),
+        )
+        new_page = self.client.get("/?year=2027&month=1")
+        self.assertIn(b"Refund", new_page.data)
+        self.assertIn(b"-12,34", new_page.data)
+        stale = self.client.post(
+            "/transactions/{}/edit".format(original.id),
+            data=data,
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(stale.status_code, 409)
+
+    def test_edit_transaction_rejects_invalid_fields_without_saving(self):
+        import_normalized_csv(
+            self.database_path,
+            "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n",
+            "bank.csv",
+        )
+        original = list_transactions(self.database_path, 2026)[0]
+        data = {
+            "fingerprint": original.fingerprint,
+            "transaction_date": "2026-11-20",
+            "category": "Jedzenie",
+            "priority": "Essential",
+            "amount": "14,70",
+            "description": "Shop",
+        }
+        for field, value in (
+            ("transaction_date", "2026-02-30"),
+            ("category", "Not a category"),
+            ("priority", "Invalid"),
+            ("amount", "1.234"),
+            ("amount", "9" * 100),
+            ("description", "   "),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid = dict(data, **{field: value})
+                response = self.client.post(
+                    "/transactions/{}/edit".format(original.id),
+                    data=invalid,
+                    headers={"X-Requested-With": "XMLHttpRequest"},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    list_transactions(self.database_path, 2026)[0], original
+                )
 
     def test_transaction_table_paginates_by_selected_page_size(self):
         lines = [
@@ -616,6 +1140,12 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn(b">Shop 02</td>", table)
         self.assertIn(b"filter_category=Jedzenie", table)
         self.assertIn(b"sort_order=desc", table)
+        clear_sort = re.search(
+            rb'href="([^"]*)" data-clear="transaction-sort', table
+        ).group(1)
+        self.assertIn(b"filter_category=Jedzenie", clear_sort)
+        self.assertNotIn(b"sort_", clear_sort)
+        self.assertIn(b'data-clear="transaction-filter-fields"', table)
         query["page"] = 2
         second = self.client.get("/", query_string=query)
         table = second.data.split(b'id="transaction-pages"', 1)[1]

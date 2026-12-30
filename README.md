@@ -64,6 +64,11 @@ python bank_csv_converter.py input1.csv input2.csv -o output.csv
 - `--preserve-repeated-rows`: keep all copies across input files when a row
   occurs more than once in any one file; other cross-file matches are deduplicated.
 
+Incoming Pekao pension and benefit payments categorized as `Emerytura, renta`,
+loan repayments explicitly labeled `Spłata pożyczki`, and holiday benefits
+explicitly labeled `Świadczenie świąteczne z ZFŚS` are ignored as non-spending
+income. Other uncertain incoming transactions remain available for review.
+
 On Windows, run `run.bat` from the directory containing the bank CSV files to
 process them together. It skips generated `out_*.csv` files. This runs the
 converter, not the test suite.
@@ -144,11 +149,22 @@ forecast. Use the menu beside **Import** to change settings or edit multiple
 monthly overrides. In a month view, income and mortgage can also be edited
 from the summary. Blank overrides use the shared or yearly defaults.
 
-The initial forecast is 3,214 PLN per month. Future months use the forecast
-unless overridden; they continue to use it for budget and savings calculations.
-The monthly balance is income minus mortgage minus spending. Cumulative savings
-start from the year's opening amount and add each month's balance. The monthly
-balance table distinguishes actual and forecast values.
+The forecast is expected monthly savings, initially 3,214 PLN. A future month's
+balance equals its forecast, and its forecast spending is income minus mortgage
+minus that amount (negative if the forecast cannot be met). For the current and
+earlier months, the balance is income minus mortgage minus spending. The current
+month is marked **In progress** (hover over the label for details), because further spending will
+lower its savings. Cumulative savings start from the year's opening amount and
+add each month's balance. The monthly balance table distinguishes actual,
+in-progress, and forecast values.
+
+Turn on **Compare with forecast** in **Cumulative savings** to compare savings
+with the plan: the opening amount plus every month's forecast, using the current
+forecast settings. The plan is the same in the year and month views. The table
+shows its totals and, up to the current month, how far actual savings are ahead
+or behind. A month view highlights the selected month and states its position
+against the plan. The switch is off by default, remembered in the browser, and
+disabled while there is nothing to compare.
 
 ##### Views and charts
 
@@ -166,10 +182,47 @@ and charts.
 Hover over or focus a chart point or bar for its value. The month chart shows
 each category segment; the all-priorities view shows each priority separately.
 
+##### Complete a month or year
+
+Use **Mark month complete** or **Mark year complete** in the selected period.
+Completed periods are read-only until explicitly reopened with confirmation. A
+completed year locks every month; reopening the year preserves any separately
+completed months. Imports, reviews, recovery, clearing data, and bulk edits are
+rejected in full if they would modify a completed period. Shared budget defaults
+remain editable, so those defaults or changes to earlier months can still affect
+calculated figures in a completed period.
+
 ##### Transactions table
 
-Add transactions manually, including negative amounts for refunds. Clearing
-transaction data also removes manual entries.
+Select **Edit** beside a transaction to change its date, category, priority,
+amount, or description. Save or cancel the inline edit. Totals and charts update
+after saving; changing the date may move the row to another period. Edits do not
+change the source or keep an edit history.
+
+Use the delete icon to permanently remove a transaction after confirmation.
+This cannot be undone or restored from duplicate recovery; reimport the original
+bank export or add the transaction manually if needed. Completed periods must be
+reopened first.
+
+With JavaScript enabled, select individual rows, all rows on the current page,
+or all rows matching the current filters, then choose **Delete selected**.
+Changing pages or filters clears the selection. If no filters are active, all
+matching rows means the entire selected period. Bulk deletion is permanent and
+requires confirmation; if any selected row or affected duplicate group belongs
+to a completed period, nothing is deleted.
+
+The dashboard retains each imported transaction's original converted
+fingerprint. If the same converted row is imported again after an edit, both
+transactions are flagged for duplicate review, even if their current values or
+periods differ. Matching is not guaranteed if the original data or converter
+classification changes. Removed duplicates retain this fingerprint if restored.
+
+Add transactions manually, including negative amounts for refunds. Use **Add
+another** to enter several at once; they are saved together, and none are saved
+if a row is invalid. With JavaScript enabled, adding transactions keeps the
+current view and position while updating its totals. Clearing
+transaction data (**Menu** > **Clear imported data**) also removes manual
+entries.
 
 - Choose 25, 50, 100, or 250 rows per page. The selection applies immediately;
   without JavaScript, use **Apply**. Page changes keep the table in view.

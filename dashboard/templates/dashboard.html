@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel, .savings-switch, .transaction-edit-open { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -25,6 +25,14 @@
         {% endif %}
       {% endfor %}
     {% endmacro %}
+    {% macro edit_icon() %}
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 11.5 2.5 13.5l2-.5 8-8-1.5-1.5-8 8ZM10 4.5l1.5 1.5"></path></svg>
+    {% endmacro %}
+    {% macro in_progress_label(classes="badge duplicate in-progress-label") %}
+      {% set warning = "This month is not over yet. Further spending will lower its savings, so they may look higher now than they will end up." %}
+      <span class="{{ classes }}" role="note" tabindex="0" aria-label="In progress. {{ warning }}" data-chart-tooltip="{{ warning }}">In progress</span>
+    {% endmacro %}
+
     {% macro editable_income_value(field, label, value, override, default) %}
       <dd>
         <span class="income-value-display">{{ format_minor(value) }}</span>
@@ -34,6 +42,7 @@
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
       <form class="period-picker" method="get" action="{{ url_for('index') }}">
+        <div class="period-control">
           <select name="year">
             {% for option in available_years %}
               <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
@@ -43,11 +52,17 @@
             <option value="" {% if not month %}selected{% endif %}>Full year</option>
             <optgroup label="Months">
               {% for index in range(1, 13) %}
-                <option value="{{ index }}" {% if month == index %}selected{% endif %}>{{ month_names[index - 1] }}</option>
+                <option value="{{ index }}" {% if month == index %}selected{% endif %}>{{ month_names[index - 1] }}{% if 0 in completed or index in completed %} (done){% endif %}</option>
               {% endfor %}
             </optgroup>
           </select>
-        <button type="submit">Show</button>
+          <button type="submit" aria-label="Show selected period" title="Show selected period">
+            <svg class="period-show-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true">
+              <circle cx="6.5" cy="6.5" r="4"></circle>
+              <path d="m9.5 9.5 4 4"></path>
+            </svg>
+          </button>
+        </div>
         <div class="nav-import-action">
           <button class="secondary-button nav-import-button" id="open-import-dialog" type="button">
             <svg class="download-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
@@ -70,24 +85,30 @@
       id="import-dialog"
       aria-labelledby="import-dialog-title"
     >
-      <div class="section-heading">
+      <div class="import-header">
+        <span class="import-header-icon">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+            <path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 12.5v3h13v-3"></path>
+          </svg>
+        </span>
         <div>
-          <p class="eyebrow">Original bank exports</p>
-          <h2 id="import-dialog-title">Run converter and import</h2>
+          <h2 id="import-dialog-title">Import transactions</h2>
+          <p class="subtle">Select CSV files, up to {{ config["MAX_CONTENT_LENGTH"] // (1024 * 1024) }} MB in total.</p>
         </div>
-        <button class="secondary-button" id="close-import-dialog" type="button">Close</button>
       </div>
-      <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
       <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
-        <input type="file" name="files" accept=".csv,text/csv" multiple required>
-        <button type="submit">Convert and import</button>
-      </form>
-      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
-        <label class="clear-confirm">
-          <input type="checkbox" name="confirm" value="yes" required>
-          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept in settings.
-        </label>
-        <button class="danger-button" type="submit">Clear imported data</button>
+        <div class="import-dropzone">
+          <input type="file" name="files" accept=".csv,text/csv" aria-label="Bank CSV files" multiple required>
+          <svg viewBox="0 0 64 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+            <path d="M8 3h32l21 21v47a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z"></path>
+            <path d="M40 3v15a6 6 0 0 0 6 6h15M32 60V38m0 0-9 9m9-9 9 9"></path>
+          </svg>
+          <span class="import-file-status" aria-live="polite">Drop files here or click to browse</span>
+        </div>
+        <div class="import-actions">
+          <button class="secondary-button" id="close-import-dialog" type="button">Cancel</button>
+          <button type="submit">Import</button>
+        </div>
       </form>
     </dialog>
 
@@ -101,6 +122,33 @@
           <span class="badge forecast">Includes forecast</span>
         {% endif %}
       </div>
+
+      <section class="panel period-completion" aria-label="Period completion">
+        {% if period_locked %}
+          <strong>Complete - read-only</strong>
+          {% if month and 0 in completed %}
+            <p>This month is locked because the year is complete. Reopen the year first.</p>
+            <a href="{{ url_for('index', year=year) }}">View year</a>
+          {% else %}
+            <form method="post" action="{{ url_for('update_period_completion') }}">
+              <input type="hidden" name="year" value="{{ year }}">
+              {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+              <input type="hidden" name="action" value="reopen">
+              <label class="period-reopen-confirm"><input type="checkbox" name="confirm" value="yes" required> I want to reopen this {{ 'month' if month else 'year' }} for edits.</label>
+              <button type="submit" class="secondary-button">Reopen {{ 'month' if month else 'year' }}</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <strong>Open for edits</strong>
+          <form method="post" action="{{ url_for('update_period_completion') }}">
+            <input type="hidden" name="year" value="{{ year }}">
+            {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+            <input type="hidden" name="action" value="complete">
+            <button type="submit" class="secondary-button">Mark {{ 'month' if month else 'year' }} complete</button>
+          </form>
+        {% endif %}
+        <p class="subtle">Shared defaults and earlier periods can still change calculated totals.</p>
+      </section>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -233,8 +281,8 @@
           <section class="summary-group income-summary" aria-labelledby="income-summary-title">
             <div class="income-heading">
               <h2 id="income-summary-title">Income and monthly budget</h2>
-              <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 11.5 2.5 13.5l2-.5 8-8-1.5-1.5-8 8ZM10 4.5l1.5 1.5"></path></svg>
+              <button class="income-edit-button" type="button" aria-label="Edit income and mortgage" title="Edit income and mortgage" {% if period_locked %}disabled{% endif %}>
+                {{ edit_icon() }}
               </button>
             </div>
             <form class="inline-income-form" method="post" action="{{ url_for('update_month_income') }}">
@@ -284,7 +332,10 @@
           </section>
         {% endif %}
         <section class="summary-group period-summary" aria-labelledby="period-summary-title">
-          <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
+          <div class="period-heading">
+            <h2 id="period-summary-title">{{ "Month overview" if month else "Year overview" }}</h2>
+            {% if month and year_details[month - 1].summary.in_progress %}{{ in_progress_label() }}{% endif %}
+          </div>
           <dl class="summary-list">
             {% if not month %}
               <div class="summary-row summary-year-income summary-income">
@@ -338,6 +389,11 @@
           </div>
         </div>
         <div class="year-chart" role="img" aria-label="Monthly spending chart for {{ year }}">
+                  <div class="year-chart-axis" aria-hidden="true">
+                    {% for tick in chart_ticks %}
+                      <span class="year-chart-tick" style="bottom: {{ tick.offset }}px"><span>{{ tick.label }}</span></span>
+                    {% endfor %}
+                  </div>
           {% for point in chart %}
             <a class="chart-column {% if point.forecast %}forecast-column{% endif %}"
                href="{{ url_for('index', year=year, month=loop.index) }}"
@@ -476,35 +532,70 @@
             <p class="eyebrow">{{ year }}</p>
             <h2>Cumulative savings</h2>
           </div>
-          <span class="subtle">Dashed line shows editable forecasts</span>
+          <div class="savings-options">
+            <span class="subtle savings-base-only">Dashed line shows editable forecasts</span>
+            <span class="subtle savings-legend savings-comparison-only">
+              <span class="legend-actual">Actual</span>
+              <span class="legend-projected">Projected</span>
+              <span class="legend-forecast-total">Plan: forecast every month</span>
+            </span>
+            <label class="savings-switch"{% if not can_compare_savings %} title="Nothing to compare yet: savings match the plan"{% endif %}>
+              <input type="checkbox" role="switch" id="savings-comparison-toggle" autocomplete="off"{% if not can_compare_savings %} disabled{% endif %}>
+              Compare with forecast
+            </label>
+          </div>
         </div>
-        <div class="balance-chart-wrap">
-          <svg class="balance-chart" viewBox="0 0 900 224" role="img" aria-label="Cumulative savings for {{ year }}">
-            {% for tick in scale_ticks %}
-              {% if tick.value != 0 %}<line x1="{{ savings_plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
-              <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
-            {% endfor %}
-            {% if zero_y is not none %}<line x1="{{ savings_plot_left }}" y1="{{ zero_y }}" x2="884" y2="{{ zero_y }}" class="zero-axis"></line>{% endif %}
-            {% if actual_line %}<polyline points="{{ actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
-            {% if forecast_line %}<polyline points="{{ forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
-            {% for point in savings_points %}
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
-              <circle cx="{{ point.x }}" cy="{{ point.y }}" r="12" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}" aria-label="{{ point.month }}: {{ format_minor(point.value) }}{% if point.forecast %} forecast{% endif %}"></circle>
-              <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label">{{ point.month }}</text>
-            {% endfor %}
-          </svg>
-        </div>
+        {% if savings_standing %}
+          <p class="savings-standing savings-comparison-only">{{ savings_standing }}</p>
+        {% endif %}
+        {% for chart in savings_charts %}
+          <div class="balance-chart-wrap {{ 'savings-comparison-only' if chart.compare else 'savings-base-only' }}">
+            <svg class="balance-chart" viewBox="0 0 {{ chart.view_width }} 224" role="img" aria-label="Cumulative savings for {{ year }}{% if chart.compare %} compared with forecast{% endif %}">
+              {% for tick in chart.scale_ticks %}
+                {% if tick.value != 0 %}<line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="884" y2="{{ tick.y }}" class="balance-gridline"></line>{% endif %}
+                <text x="0" y="{{ tick.y + 4 }}" class="balance-axis-label">{{ format_minor(tick.value) }}</text>
+              {% endfor %}
+              {% if chart.zero_y is not none %}<line x1="{{ chart.plot_left }}" y1="{{ chart.zero_y }}" x2="884" y2="{{ chart.zero_y }}" class="zero-axis"></line>{% endif %}
+              {% if chart.forecast_total_line %}<polyline points="{{ chart.forecast_total_line }}" class="balance-line forecast-total-line"></polyline>{% endif %}
+              {% if chart.actual_line %}<polyline points="{{ chart.actual_line }}" class="balance-line actual-line"></polyline>{% endif %}
+              {% if chart.forecast_line %}<polyline points="{{ chart.forecast_line }}" class="balance-line forecast-line"></polyline>{% endif %}
+              {% for point in chart.forecast_total_points %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" class="balance-point forecast-total-point" aria-hidden="true"></circle>
+              {% endfor %}
+              {% for point in chart.points %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="{{ 6 if point.selected else 3.5 }}" class="balance-point {% if point.forecast %}forecast-point{% endif %}" aria-hidden="true"></circle>
+                <text x="{{ point.x }}" y="211" text-anchor="middle" class="balance-month-label{% if point.selected %} selected{% endif %}">{{ point.month }}</text>
+              {% endfor %}
+              {# Full-height month columns, drawn last so they receive the pointer. #}
+              {% for point in chart.points %}
+                <rect x="{{ point.x - chart.band_width / 2 }}" y="0" width="{{ chart.band_width }}" height="224" class="balance-point-target" tabindex="0" data-chart-tooltip="{{ point.label }}" aria-label="{{ point.label }}"></rect>
+              {% endfor %}
+            </svg>
+          </div>
+        {% endfor %}
         <p class="chart-hover-detail" id="savings-hover-detail" role="status" aria-live="polite">Hover over or focus a month to see its value.</p>
         <div class="table-wrap">
           <table class="monthly-savings">
-            <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th>Type</th></tr></thead>
+            <thead><tr><th>Month</th><th class="numeric">Monthly balance</th><th class="numeric">Cumulative total</th><th class="numeric savings-comparison-only">Plan total</th><th class="numeric savings-comparison-only">Difference</th><th>Type</th></tr></thead>
             <tbody>
               {% for details in year_details %}
                 <tr {% if month == details.summary.month %}class="selected-month"{% endif %}>
                   <th scope="row"><a href="{{ url_for('index', year=year, month=details.summary.month) }}">{{ month_names[details.summary.month - 1] }}</a></th>
                   <td class="numeric">{{ format_minor(details.summary.balance_minor) }}</td>
                   <td class="numeric">{{ format_minor(details.summary.annual_total_minor) }}</td>
-                  <td>{% if details.summary.is_forecast %}<span class="badge forecast">Forecast</span>{% else %}<span class="subtle">Actual</span>{% endif %}</td>
+                  <td class="numeric savings-comparison-only">{{ format_minor(details.summary.forecast_total_minor) }}</td>
+                  {% set difference = details.summary.annual_total_minor - details.summary.forecast_total_minor %}
+                  {% set has_difference = not details.summary.is_forecast %}
+                  <td class="numeric savings-comparison-only {% if has_difference and difference %}{{ 'difference-ahead' if difference > 0 else 'difference-behind' }}{% endif %}">{{ format_difference(difference) if has_difference else "-" }}</td>
+                  <td>
+                    {% if details.summary.is_forecast %}
+                      <span class="badge forecast">Forecast</span>
+                    {% elif details.summary.in_progress %}
+                      {{ in_progress_label("subtle in-progress-text") }}
+                    {% else %}
+                      <span class="subtle">Actual</span>
+                    {% endif %}
+                  </td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -516,10 +607,11 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">{{ selected_title }}</p>
-            <h2>Transactions</h2>
+            <h2 tabindex="-1">Transactions</h2>
           </div>
           <span class="subtle">{{ transaction_count }} total row(s)</span>
         </div>
+        {% if not period_locked %}
         <details class="manual-transaction">
           <summary>Add transaction by hand</summary>
           <form class="manual-transaction-form" method="post" action="{{ url_for('add_transaction') }}">
@@ -528,24 +620,46 @@
             <input type="hidden" name="page" value="{{ transaction_page }}">
             <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
             {{ transaction_query_inputs() }}
-            <label>Date <input name="transaction_date" type="date" value="{{ transaction_default_date }}" required></label>
-            <label>Category
-              <select name="category" required>
-                <option value="" selected disabled>Choose category</option>
-                {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Priority
-              <select name="priority" required>
-                <option value="" selected disabled>Choose priority</option>
-                {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Amount <input name="amount" type="number" step="0.01" required></label>
-            <label>Description <input name="description" type="text" required></label>
-            <button type="submit">Add transaction</button>
+            <div class="manual-transaction-rows">
+              <div class="manual-transaction-row">
+                <label><span>Date</span> <input name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction_default_date }}" required></label>
+                <label><span>Category</span>
+                  <select name="category" required>
+                    <option value="" selected disabled>Choose category</option>
+                    {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label><span>Priority</span>
+                  <select name="priority" required>
+                    <option value="" selected disabled>Choose priority</option>
+                    {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
+                  </select>
+                </label>
+                <div class="transaction-amount-group">
+                  <label><span>Amount</span>
+                    <span class="transaction-amount-field">
+                      <input name="amount" type="text" inputmode="decimal" placeholder="0,00" pattern="-?[0-9]+([.,][0-9]{1,2})?" title="Enter an amount with at most two decimal places. Use a minus sign for refunds." required>
+                      <span>zł</span>
+                    </span>
+                  </label>
+                  <span class="transaction-amount-feedback sr-only" role="status"></span>
+                </div>
+                <label><span>Description</span> <input name="description" type="text" pattern=".*\S.*" required></label>
+                <button class="secondary-button manual-transaction-remove" type="button" aria-label="Remove row" title="Remove row" disabled>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>
+                </button>
+              </div>
+            </div>
+            <button class="secondary-button manual-transaction-add" type="button">+ Add another</button>
+            <div class="manual-transaction-actions">
+              <button class="secondary-button manual-transaction-cancel" type="button">Cancel</button>
+              <button class="manual-transaction-submit" type="submit">Add transaction</button>
+            </div>
+            <p class="review-error" role="alert" hidden></p>
+            <p class="manual-transaction-status" role="status" aria-live="polite"></p>
           </form>
         </details>
+        {% endif %}
         <p class="sr-only" id="duplicate-review-status" role="status" aria-live="polite"></p>
         <div id="duplicate-review-area">
           {% if duplicate_groups %}
@@ -605,9 +719,38 @@
         <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
         <div id="transaction-pages">
         <div class="transaction-filters">
-          <div class="transaction-filter-toolbar" hidden>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">Filters{% if transaction_filters_active %} (active){% endif %}</button>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">Sorting{% if transaction_sort_active %} (active){% endif %}</button>
+          {% set clear_filters_url = url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) %}
+          {% set clear_icon %}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>{% endset %}
+          <div class="transaction-controls">
+            <div class="transaction-filter-toolbar" hidden>
+              <span class="transaction-filter-item">
+                <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z"></path></svg>
+                  Filters{% if transaction_filters_active %} (active){% endif %}
+                </button>
+                {% if transaction_filters_active %}
+                  <a class="transaction-filter-clear" href="{{ clear_filters_url }}" data-clear="transaction-filter-fields" aria-label="Clear filters" title="Clear filters">{{ clear_icon }}</a>
+                {% endif %}
+              </span>
+              <span class="transaction-filter-item">
+                <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10m-2.5-2.5L11 13l2.5-2.5"></path></svg>
+                  Sorting{% if transaction_sort_active %} (active){% endif %}
+                </button>
+                {% if transaction_sort_active %}
+                  <a class="transaction-filter-clear" href="{{ clear_sort_url }}" data-clear="transaction-sort-fields" aria-label="Clear sorting" title="Clear sorting">{{ clear_icon }}</a>
+                {% endif %}
+              </span>
+            </div>
+            {% if transactions %}
+            <div class="transaction-bulk-toolbar" hidden data-delete-url="{{ url_for('remove_transactions_bulk') }}" data-matching-count="{{ filtered_transaction_count }}" data-period-locked="{{ 'true' if period_locked else 'false' }}">
+              <button type="button" class="secondary-button transaction-select-matching" {% if period_locked %}disabled{% endif %}>Select all {{ filtered_transaction_count }} matching</button>
+              <button type="button" class="secondary-button transaction-clear-selection" hidden {% if period_locked %}disabled{% endif %}>Clear selection</button>
+              <button type="button" class="danger-button transaction-delete-selected" disabled>Delete selected</button>
+              <span class="transaction-selection-count" role="status" aria-live="polite" {% if period_locked %}hidden{% endif %}>0 selected</span>
+            </div>
+            <script type="application/json" class="transaction-selection-snapshot">{{ transaction_selection_snapshot|tojson }}</script>
+            {% endif %}
           </div>
           <form class="transaction-filter-panel" id="transaction-filter-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction filters">
           <input type="hidden" name="year" value="{{ year }}">
@@ -679,7 +822,7 @@
           <p class="subtle transaction-filter-note">Leave categories or priorities unchecked to include all.</p>
           <div class="transaction-filter-actions">
             <button type="submit" data-filter-apply="filters">Apply filters</button>
-            <a class="secondary-button" href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) }}">Clear filters</a>
+            <a class="secondary-button" href="{{ clear_filters_url }}">Clear filters</a>
           </div>
           </form>
           <form class="transaction-filter-panel" id="transaction-sort-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction sorting">
@@ -730,18 +873,77 @@
         </div>
         {% if transactions %}
           <div class="table-wrap">
-            <table>
+            <table class="transaction-table">
               <thead>
-                <tr><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th></tr>
+                <tr><th class="transaction-selection-cell" hidden><input class="transaction-select-page" type="checkbox" aria-label="Select all transactions on this page" {% if period_locked %}disabled{% endif %}></th><th>Date</th><th>Category</th><th>Priority</th><th class="numeric">Spent</th><th>Description</th><th><span class="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {% for transaction in transactions %}
                   <tr id="transaction-row-{{ transaction.id }}">
+                    <td class="transaction-selection-cell" hidden><input class="transaction-select-row" type="checkbox" value="{{ transaction.id }}" data-fingerprint="{{ transaction.fingerprint }}" aria-label="Select {{ transaction.description }} from {{ transaction.transaction_date }}" {% if period_locked %}disabled{% endif %}></td>
                     <td>{{ transaction.transaction_date[8:10] }}.{{ transaction.transaction_date[5:7] }}.{{ transaction.transaction_date[:4] }}</td>
                     <td>{{ transaction.category }}</td>
                     <td>{{ transaction.priority }}</td>
                     <td class="numeric">{{ format_minor(transaction.amount_minor) }}</td>
                     <td>{{ transaction.description }}{% if transaction.duplicate_candidate %} <span class="badge duplicate">Possible duplicate</span>{% endif %}</td>
+                    <td>
+                      <div class="transaction-row-actions">
+                        <button class="transaction-edit-open" type="button" aria-label="Edit {{ transaction.description }} from {{ transaction.transaction_date }}" title="Edit transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>{{ edit_icon() }}</button>
+                        <form class="transaction-delete-form" method="post" action="{{ url_for('remove_transaction', transaction_id=transaction.id) }}">
+                          <input type="hidden" name="fingerprint" value="{{ transaction.fingerprint }}">
+                          <input type="hidden" name="year" value="{{ year }}">
+                          {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                          <input type="hidden" name="page" value="{{ transaction_page }}">
+                          <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                          {{ transaction_query_inputs() }}
+                          <noscript><label><input type="checkbox" name="confirm" value="yes" required> Permanently delete this transaction. This cannot be undone.</label></noscript>
+                          <button class="transaction-delete-button" type="submit" aria-label="Delete {{ transaction.description }} from {{ transaction.transaction_date }}" title="Delete transaction" {% if 0 in completed or transaction.transaction_date[5:7]|int in completed %}disabled{% endif %}>
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4m2 0-.5 9.5h-7L4 4m2.5 2.5v4.5m3-4.5v4.5"></path></svg>
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="transaction-edit-row" hidden>
+                    {% set edit_form = 'edit-transaction-' ~ transaction.id %}
+                    <td class="transaction-selection-cell" hidden></td>
+                    <td><input form="{{ edit_form }}" name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction.transaction_date }}" aria-label="Date" required></td>
+                    <td>
+                      <select form="{{ edit_form }}" name="category" aria-label="Category" required>
+                        {% for category in review_categories %}<option value="{{ category }}" {% if category == transaction.category %}selected{% endif %}>{{ category }}</option>{% endfor %}
+                      </select>
+                    </td>
+                    <td>
+                      <select form="{{ edit_form }}" name="priority" aria-label="Priority" required>
+                        {% if transaction.priority not in review_priorities %}<option value="{{ transaction.priority }}" selected>{{ transaction.priority }}</option>{% endif %}
+                        {% for priority in review_priorities %}<option value="{{ priority }}" {% if priority == transaction.priority %}selected{% endif %}>{{ priority }}</option>{% endfor %}
+                      </select>
+                    </td>
+                    <td>
+                      <div class="transaction-amount-group">
+                        <span class="transaction-amount-field">
+                          <input form="{{ edit_form }}" name="amount" type="text" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]{1,2})?" value="{{ format_input(transaction.amount_minor) }}" aria-label="Spent" aria-describedby="{{ edit_form }}-unit {{ edit_form }}-feedback" required>
+                          <span id="{{ edit_form }}-unit">zł</span>
+                        </span>
+                        <span class="transaction-amount-feedback sr-only" id="{{ edit_form }}-feedback" role="status"></span>
+                      </div>
+                    </td>
+                    <td><input form="{{ edit_form }}" name="description" type="text" pattern=".*\S.*" value="{{ transaction.description }}" aria-label="Description" required></td>
+                    <td>
+                      <form class="transaction-edit-form" id="{{ edit_form }}" method="post" action="{{ url_for('edit_transaction', transaction_id=transaction.id) }}">
+                        <input type="hidden" name="fingerprint" value="{{ transaction.fingerprint }}">
+                        <input type="hidden" name="year" value="{{ year }}">
+                        {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
+                        <input type="hidden" name="page" value="{{ transaction_page }}">
+                        <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
+                        {{ transaction_query_inputs() }}
+                        <div class="transaction-edit-actions">
+                          <button type="submit">Save</button>
+                          <button class="secondary-button transaction-edit-cancel" type="button">Cancel</button>
+                        </div>
+                        <span class="review-error" role="alert" hidden></span>
+                      </form>
+                    </td>
                   </tr>
                 {% endfor %}
               </tbody>
@@ -782,6 +984,7 @@
           <button type="button" data-settings-target="year">{{ year }} settings</button>
           <button type="button" data-settings-target="months">Monthly overrides</button>
           <button type="button" data-settings-target="recovery">Removed transactions</button>
+          <button type="button" data-settings-target="clear">Clear imported data</button>
         </nav>
         <form class="settings-form" data-settings-view="defaults" method="post" action="{{ url_for('update_defaults') }}">
           <input type="hidden" name="year" value="{{ year }}">
@@ -792,7 +995,7 @@
             <label>Salary one <input name="salary_one" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_one_minor) }}" required></label>
             <label>Salary two <input name="salary_two" type="number" min="0" step="0.01" value="{{ format_input(defaults.salary_two_minor) }}" required></label>
             <label>Mortgage <input name="mortgage" type="number" min="0" step="0.01" value="{{ format_input(defaults.mortgage_minor) }}" required></label>
-            <label>Default monthly forecast <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(defaults.forecast_minor) }}" required></label>
+            <label>Default monthly savings forecast <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(defaults.forecast_minor) }}" required></label>
           </div>
           <button type="submit">Save shared defaults</button>
         </form>
@@ -801,36 +1004,42 @@
           <input type="hidden" name="year" value="{{ year }}">
           {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
           <h3>{{ year }} settings</h3>
+          {% if 0 in completed %}<p class="subtle">Reopen the year to edit its settings.</p>{% endif %}
+          <fieldset {% if 0 in completed %}disabled{% endif %}>
           <div class="form-grid">
             <label>Opening amount for the year <input name="opening_balance" type="number" step="0.01" value="{{ format_input(year_settings.opening_balance_minor) }}" required></label>
-            <label>Monthly forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
+            <label>Monthly savings forecast for {{ year }} <input name="forecast" type="number" min="0" step="0.01" value="{{ format_input(year_settings.forecast_minor) }}" required></label>
           </div>
           <button type="submit">Save year settings</button>
+          </fieldset>
         </form>
 
           <form class="settings-form" data-settings-view="months" method="post" action="{{ url_for('update_year_month_overrides') }}">
             <input type="hidden" name="year" value="{{ year }}">
             {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
             <h3>Monthly overrides for {{ year }}</h3>
-            <p class="subtle">Blank fields inherit shared or yearly values. The forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
+            {% if completed %}<p class="subtle">Completed months cannot be edited until reopened.</p>{% endif %}
+            <fieldset {% if 0 in completed %}disabled{% endif %}>
+            <p class="subtle">Blank fields inherit shared or yearly values. The savings forecast starts at {{ format_minor(year_settings.forecast_minor) }} per month for {{ year }}.</p>
             <div class="table-wrap">
               <table class="monthly-overrides-table">
-                <thead><tr><th>Month</th><th>{{ salary_labels[0] }}</th><th>{{ salary_labels[1] }}</th><th>Mortgage</th><th>Forecast</th></tr></thead>
+                <thead><tr><th>Month</th><th>{{ salary_labels[0] }}</th><th>{{ salary_labels[1] }}</th><th>Mortgage</th><th>Savings forecast</th></tr></thead>
                 <tbody>
                   {% for number in range(1, 13) %}
                     {% set item = year_overrides[number] %}
                     <tr>
                       <th scope="row">{{ month_names[number - 1] }}</th>
-                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[0] }}" name="salary_one_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(item.salary_one_minor) if item.salary_one_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[1] }}" name="salary_two_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(item.salary_two_minor) if item.salary_two_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} mortgage" name="mortgage_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(item.mortgage_minor) if item.mortgage_minor is not none else '' }}"></td>
-                      <td><input aria-label="{{ month_names[number - 1] }} forecast" name="forecast_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(item.forecast_minor) if item.forecast_minor is not none else '' }}"></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[0] }}" name="salary_one_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_one_minor) }}" value="{{ format_input(item.salary_one_minor) if item.salary_one_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} {{ salary_labels[1] }}" name="salary_two_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.salary_two_minor) }}" value="{{ format_input(item.salary_two_minor) if item.salary_two_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} mortgage" name="mortgage_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(defaults.mortgage_minor) }}" value="{{ format_input(item.mortgage_minor) if item.mortgage_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
+                      <td><input aria-label="{{ month_names[number - 1] }} forecast" name="forecast_{{ number }}" type="number" min="0" step="0.01" placeholder="{{ format_input(year_settings.forecast_minor) }}" value="{{ format_input(item.forecast_minor) if item.forecast_minor is not none else '' }}" {% if number in completed %}disabled{% endif %}></td>
                     </tr>
                   {% endfor %}
                 </tbody>
               </table>
             </div>
             <button type="submit">Save monthly overrides</button>
+            </fieldset>
           </form>
       {% macro recovery_form(group, action, label, item=none) %}
         <form class="recovery-action-form" method="post" action="{{ url_for('review_removed_duplicates', removal_id=group.id) }}">
@@ -890,6 +1099,14 @@
           <p class="empty-state">No removed transactions to recover.</p>
         {% endif %}
       </section>
+      <form class="settings-form" data-settings-view="clear" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
+        <h3>Clear imported data</h3>
+        <label class="clear-confirm">
+          <input type="checkbox" name="confirm" value="yes" required>
+          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept under Removed transactions.
+        </label>
+        <button class="danger-button" type="submit">Clear imported data</button>
+      </form>
       </dialog>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
     </main>

@@ -3,6 +3,7 @@ import re
 import secrets
 from datetime import date, datetime
 from decimal import InvalidOperation
+from itertools import zip_longest
 from typing import Dict, List, Optional, Union
 
 from flask import (
@@ -32,9 +33,14 @@ from dashboard.finance import (
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
     DuplicateReviewConflict,
-    add_manual_transaction,
+    add_manual_transactions,
     clear_imported_data,
+    completed_periods,
+    completed_period_years,
     count_imported_transactions,
+    delete_transaction,
+    delete_transactions,
+    duplicate_recovery_revision,
     list_duplicate_groups,
     list_pending_ambiguous,
     list_removed_duplicates,
@@ -48,6 +54,8 @@ from dashboard.store import (
     resolve_duplicate_candidate,
     resolve_duplicate_group,
     resolve_removed_duplicates,
+    set_period_complete,
+    update_transaction,
 )
 
 MONTH_NAMES = (
@@ -98,6 +106,33 @@ def _format_minor(value: int) -> str:
     whole, fraction = divmod(abs(value), 100)
     whole_text = "{:,}".format(whole).replace(",", " ")
     return "{}{},{:02d} zł".format(sign, whole_text, fraction)
+
+
+def _round_step(desired_step: int) -> int:
+    magnitude = 10 ** (len(str(desired_step)) - 1)
+    return next(
+        step
+        for step in (
+            magnitude,
+            2 * magnitude,
+            5 * magnitude // 2,
+            5 * magnitude,
+            10 * magnitude,
+        )
+        if step >= desired_step
+    )
+
+
+def _chart_ticks(maximum: int) -> list:
+    """Round y-axis values from zero up to the tallest bar of a 150px plot."""
+    step = _round_step(max(100, -(-maximum // 4)))
+    return [
+        {
+            "label": _format_minor(value).replace(",00 ", " "),
+            "offset": value * 150 / maximum if maximum else 0,
+        }
+        for value in range(0, maximum + 1, step)
+    ]
 
 
 def _format_input(value: int) -> str:
@@ -173,6 +208,119 @@ def _parse_filter_date(value: str) -> date:
     return result
 
 
+def _format_difference(value: int) -> str:
+    return ("+" if value > 0 else "") + _format_minor(value)
+
+
+def _polyline(points: list) -> str:
+    return " ".join("{:.1f},{:.1f}".format(point["x"], point["y"]) for point in points)
+
+
+def _savings_chart(
+    year_details: list, compare: bool, selected_month: Optional[int] = None
+) -> dict:
+    """Lay out cumulative savings, optionally against the plan."""
+    values = [details.summary.annual_total_minor for details in year_details]
+    if compare:
+        values += [details.summary.forecast_total_minor for details in year_details]
+    minimum_value = min(values)
+    maximum_value = max(values)
+    value_range = maximum_value - minimum_value
+    if not value_range:
+        padding = max(1, abs(minimum_value) // 100)
+        minimum_value -= padding
+        maximum_value += padding
+        value_range = maximum_value - minimum_value
+    tick_step = _round_step((value_range + 1) // 2)
+    minimum_tick = minimum_value // tick_step * tick_step
+    maximum_tick = -(-maximum_value // tick_step) * tick_step
+    padding = max(1, tick_step // 20)
+    minimum_balance = minimum_tick - padding
+    maximum_balance = maximum_tick + padding
+    plot_top = 18
+    plot_bottom = 188
+    plot_left = max(
+        70,
+        7 * max(len(_format_minor(value)) for value in (minimum_tick, maximum_tick))
+        + 10,
+    )
+    plot_right = 884
+    band_width = (plot_right - plot_left) / (len(year_details) - 1)
+
+    def y_position(value: int) -> float:
+        return plot_top + (maximum_balance - value) * (plot_bottom - plot_top) / (
+            maximum_balance - minimum_balance
+        )
+
+    points = []
+    forecast_total_points = []
+    for index, details in enumerate(year_details):
+        summary = details.summary
+        month = MONTH_NAMES[index][:3]
+        x = plot_left + (plot_right - plot_left) * index / (len(year_details) - 1)
+        balance = summary.annual_total_minor
+        if compare:
+            lines = [
+                MONTH_NAMES[index],
+                "{}: {}".format(
+                    "Projected" if summary.is_forecast else "Actual",
+                    _format_minor(balance),
+                ),
+                "Plan: {}".format(_format_minor(summary.forecast_total_minor)),
+            ]
+            if not summary.is_forecast:
+                lines.append(
+                    "Difference: {}".format(
+                        _format_difference(balance - summary.forecast_total_minor)
+                    )
+                )
+            label = "\n".join(lines)
+            forecast_total_points.append(
+                {
+                    "x": x,
+                    "y": y_position(summary.forecast_total_minor),
+                    "label": label,
+                }
+            )
+        else:
+            label = "{}\n{}: {}".format(
+                MONTH_NAMES[index],
+                "Forecast" if summary.is_forecast else "Savings",
+                _format_minor(balance),
+            )
+        points.append(
+            {
+                "month": month,
+                "label": label,
+                "x": x,
+                "y": y_position(balance),
+                "forecast": summary.is_forecast,
+                "selected": summary.month == selected_month,
+            }
+        )
+
+    actual_points = [point for point in points if not point["forecast"]]
+    forecast_points = [point for point in points if point["forecast"]]
+    if actual_points and forecast_points:
+        forecast_points.insert(0, actual_points[-1])
+    return {
+        "compare": compare,
+        "plot_left": plot_left,
+        "band_width": band_width,
+        "view_width": 900 + band_width / 2,
+        "scale_ticks": [
+            {"value": value, "y": y_position(value)}
+            for value in range(maximum_tick, minimum_tick - 1, -tick_step)
+        ],
+        "zero_y": (y_position(0) if minimum_balance <= 0 <= maximum_balance else None),
+        "points": points,
+        "actual_line": _polyline(actual_points),
+        "forecast_line": _polyline(forecast_points),
+        "forecast_total_points": forecast_total_points,
+        "forecast_total_line": _polyline(forecast_total_points),
+    }
+
+
 def create_app(database_path: Optional[str] = None) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_bytes(32)
@@ -181,6 +329,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     )
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
     app.jinja_env.globals["format_minor"] = _format_minor
+    app.jinja_env.globals["format_difference"] = _format_difference
     app.jinja_env.globals["format_input"] = _format_input
     app.jinja_env.globals["month_names"] = MONTH_NAMES
     app.jinja_env.globals["chart_colors"] = CHART_COLORS
@@ -189,6 +338,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
     def index():
         available_years = sorted(
             set(list_transaction_years(app.config["DATABASE_PATH"]))
+            | completed_period_years(app.config["DATABASE_PATH"])
             | {date.today().year, 2026}
         )
         requested_year = request.args.get("year")
@@ -219,6 +369,10 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             abort(400, description="Choose 25, 50, 100, or 250 transactions per page.")
 
         database_path = app.config["DATABASE_PATH"]
+        completed = completed_periods(database_path, year)
+        # Capture the revision before reading transactions so concurrent deletions
+        # invalidate the selection rather than allowing a reused ID.
+        transaction_revision = duplicate_recovery_revision(database_path)
         year_details = calculate_year(database_path, year)
         year_transactions = list_transactions(database_path, year)
         pending_ambiguous = list_pending_ambiguous(database_path)
@@ -479,84 +633,31 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             group["negative_total"] > 0 for group in priority_chart_data
         )
 
-        balance_values = [
-            details.summary.annual_total_minor for details in year_details
+        savings_charts = [
+            _savings_chart(year_details, compare, selected_month=month)
+            for compare in (False, True)
         ]
-        minimum_value = min(balance_values)
-        maximum_value = max(balance_values)
-        value_range = maximum_value - minimum_value
-        if not value_range:
-            padding = max(1, abs(minimum_value) // 100)
-            minimum_value -= padding
-            maximum_value += padding
-            value_range = maximum_value - minimum_value
-        desired_step = (value_range + 1) // 2
-        magnitude = 10 ** (len(str(desired_step)) - 1)
-        tick_step = next(
-            step
-            for step in (
-                magnitude,
-                2 * magnitude,
-                5 * magnitude // 2,
-                5 * magnitude,
-                10 * magnitude,
+        can_compare_savings = any(
+            details.summary.annual_total_minor != details.summary.forecast_total_minor
+            for details in year_details
+        )
+        savings_standing = None
+        if month_details:
+            gap = (
+                month_details.summary.annual_total_minor
+                - month_details.summary.forecast_total_minor
             )
-            if step >= desired_step
-        )
-        minimum_tick = minimum_value // tick_step * tick_step
-        maximum_tick = -(-maximum_value // tick_step) * tick_step
-        padding = max(1, tick_step // 20)
-        minimum_balance = minimum_tick - padding
-        maximum_balance = maximum_tick + padding
-        plot_top = 18
-        plot_bottom = 188
-        plot_left = max(
-            70,
-            7 * max(len(_format_minor(value)) for value in (minimum_tick, maximum_tick))
-            + 10,
-        )
-        plot_right = 884
-        plot_span = maximum_balance - minimum_balance
-        scale_ticks = []
-        for value in range(maximum_tick, minimum_tick - 1, -tick_step):
-            scale_ticks.append(
-                {
-                    "value": value,
-                    "y": plot_top
-                    + (maximum_balance - value) * (plot_bottom - plot_top) / plot_span,
-                }
+            savings_standing = "{}: {}{}".format(
+                selected_title,
+                "projected " if month_details.summary.is_forecast else "",
+                (
+                    "{} {} plan".format(
+                        _format_minor(abs(gap)), "ahead of" if gap > 0 else "behind"
+                    )
+                    if gap
+                    else "on plan"
+                ),
             )
-        savings_points = []
-        for index, details in enumerate(year_details):
-            balance = details.summary.annual_total_minor
-            savings_points.append(
-                {
-                    "month": MONTH_NAMES[index][:3],
-                    "value": balance,
-                    "x": plot_left
-                    + (plot_right - plot_left) * index / (len(year_details) - 1),
-                    "y": plot_top
-                    + (maximum_balance - balance)
-                    * (plot_bottom - plot_top)
-                    / plot_span,
-                    "forecast": details.summary.is_forecast,
-                }
-            )
-        actual_points = [point for point in savings_points if not point["forecast"]]
-        forecast_points = [point for point in savings_points if point["forecast"]]
-        if actual_points and forecast_points:
-            forecast_points.insert(0, actual_points[-1])
-        zero_y = (
-            plot_top + maximum_balance * (plot_bottom - plot_top) / plot_span
-            if minimum_balance <= 0 <= maximum_balance
-            else None
-        )
-        actual_line = " ".join(
-            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in actual_points
-        )
-        forecast_line = " ".join(
-            "{:.1f},{:.1f}".format(point["x"], point["y"]) for point in forecast_points
-        )
 
         if selected_budget:
             summary_salary_one = selected_budget.salary_one_minor
@@ -576,6 +677,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 for details in year_details
             ]
         )
+        chart_ticks = _chart_ticks(chart_maximum)
         chart_priority_colors = ("#2f9466", "#4385bc", "#d4a72c", "#b7463c")
         chart_priority_legend = [
             {
@@ -633,6 +735,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             "dashboard.html",
             year=year,
             month=month,
+            completed=completed,
+            period_locked=0 in completed or (month is not None and month in completed),
             available_years=available_years,
             pending_ambiguous=pending_ambiguous,
             review_categories=list_review_categories(database_path),
@@ -641,14 +745,12 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             has_negative_chart_values=has_negative_chart_values,
+            chart_ticks=chart_ticks,
             chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
-            savings_points=savings_points,
-            scale_ticks=scale_ticks,
-            savings_plot_left=plot_left,
-            actual_line=actual_line,
-            forecast_line=forecast_line,
-            zero_y=zero_y,
+            savings_charts=savings_charts,
+            can_compare_savings=can_compare_savings,
+            savings_standing=savings_standing,
             summary_salary_one=summary_salary_one,
             summary_salary_two=summary_salary_two,
             summary_mortgage=summary_mortgage,
@@ -660,6 +762,18 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             filtered_transaction_count=filtered_transaction_count,
             transaction_filters=transaction_filters,
             transaction_query=transaction_query,
+            clear_sort_url=url_for(
+                "index",
+                year=year,
+                month=month,
+                per_page=page_size,
+                page=1,
+                **{
+                    field: value
+                    for field, value in transaction_query.items()
+                    if field not in ("sort_by", "sort_order")
+                },
+            ),
             selected_categories=selected_categories,
             selected_priorities=selected_priorities,
             transaction_filters_active=bool(selected_categories or selected_priorities)
@@ -679,6 +793,12 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 {item.priority for item in transactions}, key=str.casefold
             ),
             transactions=display_transactions,
+            transaction_selection_snapshot={
+                "revision": str(transaction_revision),
+                "transactions": [
+                    [str(item.id), item.fingerprint] for item in filtered_transactions
+                ],
+            },
             transaction_page=page,
             transaction_page_count=transaction_page_count,
             transaction_page_size=page_size,
@@ -708,6 +828,30 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             overrides=override_values,
             year_overrides=year_overrides,
         )
+
+    @app.post("/period/complete")
+    def update_period_completion():
+        try:
+            year = _parse_year(request.form.get("year", ""))
+            month_value = request.form.get("month", "").strip()
+            month = _parse_month(month_value) if month_value else None
+            action = request.form.get("action", "")
+            if action not in ("complete", "reopen"):
+                raise ValueError("Choose whether to complete or reopen this period.")
+            if action == "reopen" and request.form.get("confirm") != "yes":
+                raise ValueError("Confirm that you want to reopen this period.")
+            set_period_complete(
+                app.config["DATABASE_PATH"], year, month, action == "complete"
+            )
+            flash(
+                "Period marked complete."
+                if action == "complete"
+                else "Period reopened.",
+                "success",
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(_dashboard_url(request.form))
 
     @app.post("/import")
     def import_original_csv():
@@ -749,7 +893,11 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             )
             return redirect(url_for("index"))
 
-        result = clear_imported_data(app.config["DATABASE_PATH"])
+        try:
+            result = clear_imported_data(app.config["DATABASE_PATH"])
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
         flash(
             "Cleared {} transaction(s), including manual entries, and {} ambiguous review row(s). "
             "Budget settings were kept. Recoverable duplicate removals were kept.".format(
@@ -761,32 +909,159 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
     @app.post("/transactions/add")
     def add_transaction():
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        rows = list(
+            zip_longest(
+                *(
+                    request.form.getlist(name)
+                    for name in (
+                        "transaction_date",
+                        "category",
+                        "priority",
+                        "amount",
+                        "description",
+                    )
+                ),
+                fillvalue="",
+            )
+        ) or [("",) * 5]
         try:
-            date_value = request.form.get("transaction_date", "").strip()
-            try:
-                parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
-            except ValueError as error:
-                raise ValueError("Enter a valid transaction date.") from error
-            if parsed_date.strftime("%Y-%m-%d") != date_value:
-                raise ValueError("Enter a valid transaction date.")
-            amount_value = request.form.get("amount", "").strip()
-            if not amount_value:
-                raise ValueError("Amount is required.")
-            add_manual_transaction(
-                app.config["DATABASE_PATH"],
-                date_value,
-                request.form.get("category", ""),
-                request.form.get("priority", ""),
-                parse_amount(amount_value),
-                request.form.get("description", ""),
-            )
-            flash("Transaction added.", "success")
-            return redirect(
-                url_for("index", year=parsed_date.year, month=parsed_date.month)
-            )
+            entries = []
+            dates = []
+            for number, row in enumerate(rows, 1):
+                date_value, category, priority, amount_value, description = row
+                date_value = date_value.strip()
+                amount_value = amount_value.strip()
+                try:
+                    try:
+                        parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
+                    except ValueError as error:
+                        raise ValueError("Enter a valid transaction date.") from error
+                    if parsed_date.strftime("%Y-%m-%d") != date_value:
+                        raise ValueError("Enter a valid transaction date.")
+                    if not amount_value:
+                        raise ValueError("Amount is required.")
+                    amount_minor = parse_amount(amount_value)
+                except ValueError as error:
+                    if len(rows) == 1:
+                        raise
+                    raise ValueError("Row {}: {}".format(number, error)) from error
+                dates.append(parsed_date)
+                entries.append(
+                    (date_value, category, priority, amount_minor, description)
+                )
+            add_manual_transactions(app.config["DATABASE_PATH"], entries)
         except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), 400
             flash(str(error), "error")
             return redirect(_dashboard_url(request.form))
+
+        message = (
+            "Transaction added."
+            if len(entries) == 1
+            else "{} transactions added.".format(len(entries))
+        )
+        if is_async:
+            return jsonify(message=message)
+        flash(message, "success")
+        years = {date.year for date in dates}
+        if len(years) > 1:
+            return redirect(_dashboard_url(request.form))
+        months = {date.month for date in dates}
+        return redirect(
+            url_for(
+                "index",
+                year=years.pop(),
+                month=months.pop() if len(months) == 1 else None,
+            )
+        )
+
+    @app.post("/transactions/<int:transaction_id>/edit")
+    def edit_transaction(transaction_id: int):
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        try:
+            amount = request.form.get("amount", "").strip()
+            if not re.fullmatch(r"-?[0-9]+(?:[.,][0-9]{1,2})?", amount):
+                raise ValueError("Enter an amount with at most two decimal places.")
+            if len(amount) > 21:
+                raise ValueError("Amount is too large.")
+            update_transaction(
+                app.config["DATABASE_PATH"],
+                transaction_id,
+                request.form.get("fingerprint", ""),
+                request.form.get("transaction_date", "").strip(),
+                request.form.get("category", ""),
+                request.form.get("priority", ""),
+                parse_amount(amount),
+                request.form.get("description", ""),
+            )
+        except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+        if is_async:
+            return jsonify(status="saved")
+        flash("Transaction updated.", "success")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/<int:transaction_id>/delete")
+    def remove_transaction(transaction_id: int):
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        try:
+            if request.form.get("confirm") != "yes":
+                raise ValueError("Confirm permanent deletion before deleting.")
+            delete_transaction(
+                app.config["DATABASE_PATH"],
+                transaction_id,
+                request.form.get("fingerprint", ""),
+            )
+        except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), (
+                    409 if isinstance(error, DuplicateReviewConflict) else 400
+                )
+            flash(str(error), "error")
+            return redirect(_dashboard_url(request.form))
+        if is_async:
+            return jsonify(status="deleted")
+        flash("Transaction permanently deleted.", "success")
+        return redirect(_dashboard_url(request.form))
+
+    @app.post("/transactions/delete-bulk")
+    def remove_transactions_bulk():
+        payload = request.get_json(silent=True)
+        try:
+            if not isinstance(payload, dict) or payload.get("confirm") is not True:
+                raise ValueError("Confirm permanent deletion before deleting.")
+            selected = payload.get("transactions")
+            revision = payload.get("revision")
+            if not isinstance(revision, str) or not re.fullmatch(
+                r"[0-9]{1,19}", revision
+            ):
+                raise ValueError("Invalid transaction selection revision.")
+            if not isinstance(selected, list) or any(
+                not isinstance(item, list)
+                or len(item) != 2
+                or not isinstance(item[0], str)
+                or not re.fullmatch(r"[1-9][0-9]{0,18}", item[0])
+                or not isinstance(item[1], str)
+                for item in selected
+            ):
+                raise ValueError("Select valid transactions to delete.")
+            delete_transactions(
+                app.config["DATABASE_PATH"],
+                [(int(item[0]), item[1]) for item in selected],
+                int(revision),
+            )
+        except ValueError as error:
+            return jsonify(error="No transactions deleted. {}".format(error)), (
+                409 if isinstance(error, DuplicateReviewConflict) else 400
+            )
+        return jsonify(deleted=len(selected))
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():
@@ -973,7 +1248,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 _parse_required_amount(request.form, "salary_two", "Salary two"),
                 _parse_required_amount(request.form, "mortgage", "Mortgage"),
                 _parse_required_amount(
-                    request.form, "forecast", "Yearly monthly forecast"
+                    request.form, "forecast", "Yearly monthly savings forecast"
                 ),
             )
             flash("Shared monthly budget defaults saved.", "success")
@@ -988,7 +1263,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             opening_value = request.form.get("opening_balance", "").strip()
             opening = parse_amount(opening_value) if opening_value else 0
             forecast = _parse_required_amount(
-                request.form, "forecast", "Yearly monthly forecast"
+                request.form, "forecast", "Yearly monthly savings forecast"
             )
             save_year_settings(app.config["DATABASE_PATH"], year, opening, forecast)
             flash("Opening balance and this year's forecast saved.", "success")
@@ -1050,6 +1325,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             overrides = []
             for month in range(1, 13):
                 names = ["{}_{}".format(field, month) for field in fields]
+                if all(not request.form.getlist(name) for name in names):
+                    continue
                 if any(len(request.form.getlist(name)) != 1 for name in names):
                     raise ValueError("All monthly override fields must be provided.")
                 overrides.append(
@@ -1061,6 +1338,8 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                         _parse_optional_amount(request.form, names[3]),
                     )
                 )
+            if not overrides:
+                raise ValueError("Choose at least one open month to update.")
             save_year_monthly_overrides(app.config["DATABASE_PATH"], year, overrides)
             flash("Monthly overrides saved.", "success")
         except ValueError as error:

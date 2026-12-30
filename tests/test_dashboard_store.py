@@ -12,9 +12,15 @@ from dashboard.finance import (
 )
 from dashboard.store import (
     DuplicateReviewConflict,
+    CompletedPeriodError,
+    SCHEMA,
     add_manual_transaction,
+    add_manual_transactions,
     clear_imported_data,
+    completed_periods,
     connect,
+    delete_transaction,
+    delete_transactions,
     import_converter_outputs,
     import_normalized_csv,
     list_duplicate_groups,
@@ -26,6 +32,8 @@ from dashboard.store import (
     resolve_duplicate_candidate,
     resolve_duplicate_group,
     resolve_removed_duplicates,
+    set_period_complete,
+    update_transaction,
 )
 
 
@@ -36,6 +44,317 @@ class DashboardStoreTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_bulk_delete_is_permanent_and_updates_affected_duplicate_groups(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(
+            self.database_path,
+            row * 2 + "21.11.2026\tTransport\tEssential\t5,00\tBus\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        delete_transactions(
+            self.database_path,
+            [
+                (transactions[0].id, transactions[0].fingerprint),
+                (transactions[2].id, transactions[2].fingerprint),
+            ],
+        )
+        remaining = list_transactions(self.database_path, 2026)
+        self.assertEqual(len(remaining), 1)
+        self.assertFalse(remaining[0].duplicate_candidate)
+        self.assertEqual(list_duplicate_groups(self.database_path, 2026), [])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+
+    def test_bulk_delete_rejects_stale_locked_and_invalid_selections_atomically(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tOpen\n"
+            "01.03.2026\tJedzenie\tEssential\t2,00\tLocked\n",
+            "bank.csv",
+        )
+        transactions = list_transactions(self.database_path, 2026)
+        selected = [(item.id, item.fingerprint) for item in transactions]
+        with self.assertRaises(DuplicateReviewConflict):
+            delete_transactions(
+                self.database_path, [selected[0], (selected[1][0], "stale")]
+            )
+        set_period_complete(self.database_path, 2026, 3, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-03"):
+            delete_transactions(self.database_path, selected)
+        for invalid in ([], [selected[0], selected[0]], [(True, "value")]):
+            with self.assertRaises(ValueError):
+                delete_transactions(self.database_path, invalid)
+        self.assertEqual(list_transactions(self.database_path, 2026), transactions)
+
+    def test_permanent_deletion_updates_duplicate_review_without_archiving(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        original_group = list_duplicate_groups(self.database_path, 2026)[0]
+        transactions = list_transactions(self.database_path, 2026)
+        delete_transaction(
+            self.database_path, transactions[0].id, transactions[0].fingerprint
+        )
+        remaining = list_transactions(self.database_path, 2026)
+        self.assertEqual(len(remaining), 1)
+        self.assertFalse(remaining[0].duplicate_candidate)
+        self.assertEqual(list_duplicate_groups(self.database_path, 2026), [])
+        self.assertEqual(list_removed_duplicates(self.database_path), [])
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_duplicate_group(
+                self.database_path,
+                original_group.fingerprint,
+                [item.id for item in original_group.transactions],
+                [],
+                True,
+                original_group.recovery_revision,
+            )
+        import_normalized_csv(self.database_path, row, "again.csv")
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_permanent_deletion_rejects_stale_and_locked_transactions(self):
+        add_manual_transaction(
+            self.database_path, "2026-11-20", "Jedzenie", "Essential", 100, "Shop"
+        )
+        transaction = list_transactions(self.database_path, 2026)[0]
+        with self.assertRaises(DuplicateReviewConflict):
+            delete_transaction(self.database_path, transaction.id, "stale")
+        set_period_complete(self.database_path, 2026, 11, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-11"):
+            delete_transaction(
+                self.database_path, transaction.id, transaction.fingerprint
+            )
+        self.assertEqual(list_transactions(self.database_path, 2026), [transaction])
+        set_period_complete(self.database_path, 2026, 11, False)
+        set_period_complete(self.database_path, 2026, None, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026"):
+            delete_transaction(
+                self.database_path, transaction.id, transaction.fingerprint
+            )
+        set_period_complete(self.database_path, 2026, None, False)
+        delete_transaction(self.database_path, transaction.id, transaction.fingerprint)
+        with self.assertRaises(DuplicateReviewConflict):
+            delete_transaction(
+                self.database_path, transaction.id, transaction.fingerprint
+            )
+
+    def test_permanent_deletion_cannot_modify_a_completed_duplicate_group(self):
+        row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            transaction.id,
+            transaction.fingerprint,
+            "2026-03-01",
+            transaction.category,
+            transaction.priority,
+            100,
+            "Edited",
+        )
+        open_row = list_transactions(self.database_path, 2026, 3)[0]
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-02"):
+            delete_transaction(self.database_path, open_row.id, open_row.fingerprint)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_bulk_delete_rejects_locked_duplicate_component_without_partial_deletion(
+        self,
+    ):
+        row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        transaction = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            transaction.id,
+            transaction.fingerprint,
+            "2026-03-01",
+            transaction.category,
+            transaction.priority,
+            100,
+            "Edited",
+        )
+        add_manual_transaction(
+            self.database_path, "2026-03-02", "Transport", "Essential", 200, "Bus"
+        )
+        selected = [
+            (item.id, item.fingerprint)
+            for item in list_transactions(self.database_path, 2026, 3)
+        ]
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-02"):
+            delete_transactions(self.database_path, selected)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 3)
+
+    def test_completion_hierarchy_preserves_month_flags_on_year_reopen(self):
+        set_period_complete(self.database_path, 2026, 2, True)
+        set_period_complete(self.database_path, 2026, None, True)
+        with self.assertRaisesRegex(CompletedPeriodError, "Year 2026"):
+            set_period_complete(self.database_path, 2026, 2, False)
+        with self.assertRaisesRegex(CompletedPeriodError, "Year 2026"):
+            add_manual_transaction(
+                self.database_path, "2026-03-01", "Jedzenie", "Essential", 100, "Shop"
+            )
+        set_period_complete(self.database_path, 2026, None, False)
+        self.assertEqual(completed_periods(self.database_path, 2026), {2})
+        with self.assertRaisesRegex(CompletedPeriodError, "2026-02"):
+            add_manual_transaction(
+                self.database_path, "2026-02-01", "Jedzenie", "Essential", 100, "Shop"
+            )
+        set_period_complete(self.database_path, 2026, 2, False)
+        add_manual_transaction(
+            self.database_path, "2026-02-01", "Jedzenie", "Essential", 100, "Shop"
+        )
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+
+    def test_completed_period_blocks_atomic_import_and_manual_batches_and_clear(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tExisting\n",
+            "bank.csv",
+        )
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            import_converter_outputs(
+                self.database_path,
+                "01.03.2026\tJedzenie\tEssential\t1,00\tNew\n",
+                "02.02.2026\tAmbiguous\t=\t1,00\tPending\n",
+                "",
+                ["bank.csv"],
+            )
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            add_manual_transactions(
+                self.database_path,
+                [
+                    ("2026-03-01", "Jedzenie", "Essential", 100, "New"),
+                    ("2026-02-01", "Jedzenie", "Essential", 100, "Locked"),
+                ],
+            )
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            clear_imported_data(self.database_path)
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 1)
+        self.assertEqual(list_pending_ambiguous(self.database_path), [])
+
+    def test_locked_source_and_destination_reject_edit_and_duplicate_reimport(self):
+        original_row = "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n"
+        import_normalized_csv(self.database_path, original_row, "bank.csv")
+        original = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            original.id,
+            original.fingerprint,
+            "2026-03-01",
+            original.category,
+            original.priority,
+            100,
+            "Edited",
+        )
+        edited = list_transactions(self.database_path, 2026)[0]
+        set_period_complete(self.database_path, 2026, 3, True)
+        with self.assertRaisesRegex(ValueError, "2026-03"):
+            import_normalized_csv(self.database_path, original_row, "again.csv")
+        with self.assertRaisesRegex(ValueError, "2026-03"):
+            update_transaction(
+                self.database_path,
+                edited.id,
+                edited.fingerprint,
+                "2026-04-01",
+                edited.category,
+                edited.priority,
+                100,
+                "Edited",
+            )
+        set_period_complete(self.database_path, 2026, 3, False)
+        set_period_complete(self.database_path, 2026, 4, True)
+        with self.assertRaisesRegex(ValueError, "2026-04"):
+            update_transaction(
+                self.database_path,
+                edited.id,
+                edited.fingerprint,
+                "2026-04-01",
+                edited.category,
+                edited.priority,
+                100,
+                "Edited",
+            )
+        self.assertEqual(list_transactions(self.database_path, 2026)[0], edited)
+
+    def test_locked_ambiguous_and_recovery_actions_are_rejected(self):
+        import_converter_outputs(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n" * 2,
+            "02.02.2026\tAmbiguous\t=\t1,00\tUnknown\n",
+            "",
+            ["bank.csv"],
+        )
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        ids = [row.id for row in group.transactions]
+        resolve_duplicate_group(
+            self.database_path,
+            group.fingerprint,
+            ids,
+            ids[:1],
+            True,
+            group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        pending = list_pending_ambiguous(self.database_path)[0]
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            resolve_ambiguous(self.database_path, pending.id, "ignore")
+        for action in ("restore", "delete"):
+            with self.subTest(action=action), self.assertRaisesRegex(
+                ValueError, "2026-02"
+            ):
+                resolve_removed_duplicates(
+                    self.database_path, removed.id, None, action, True
+                )
+        self.assertEqual(len(list_removed_duplicates(self.database_path)), 1)
+        self.assertEqual(len(list_pending_ambiguous(self.database_path)), 1)
+
+    def test_locked_cross_period_duplicate_group_and_ambiguous_bulk_are_atomic(self):
+        import_converter_outputs(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n" * 2,
+            "02.02.2026\tAmbiguous\t=\t1,00\tLocked\n"
+            "02.03.2026\tAmbiguous\t=\t1,00\tOpen\n",
+            "",
+            ["bank.csv"],
+        )
+        first = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            first.id,
+            first.fingerprint,
+            "2026-03-01",
+            first.category,
+            first.priority,
+            100,
+            "Edited",
+        )
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        ids = [row.id for row in group.transactions]
+        pending = list_pending_ambiguous(self.database_path)
+        set_period_complete(self.database_path, 2026, 2, True)
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            resolve_duplicate_group(
+                self.database_path,
+                group.fingerprint,
+                ids,
+                ids[:1],
+                True,
+                group.recovery_revision,
+            )
+        with self.assertRaisesRegex(ValueError, "2026-02"):
+            resolve_ambiguous_bulk(
+                self.database_path,
+                [
+                    (pending[1].id, "ignore", None, None),
+                    (pending[0].id, "ignore", None, None),
+                ],
+            )
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+        self.assertEqual(len(list_pending_ambiguous(self.database_path)), 2)
 
     def test_imports_tab_separated_converter_output_and_lists_by_month(self):
         summary = import_normalized_csv(
@@ -96,6 +415,168 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertEqual(len(transactions), 2)
         self.assertTrue(all(item.duplicate_candidate for item in transactions))
         self.assertEqual(transactions[1].description, "Shop")
+
+    def test_edit_reimport_review_and_restore_preserve_original_fingerprint(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row, "bank.csv")
+        original = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            original.id,
+            original.fingerprint,
+            "2027-01-03",
+            "Transport",
+            "Nice to have",
+            -250,
+            "Edited",
+        )
+        edited = list_transactions(self.database_path, 2027)[0]
+        self.assertEqual(edited.id, original.id)
+        self.assertEqual(edited.amount_minor, -250)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+        import_normalized_csv(self.database_path, row, "again.csv")
+        group = list_duplicate_groups(self.database_path, 2026, 11)[0]
+        self.assertEqual(
+            {item.description for item in group.transactions}, {"Shop", "Edited"}
+        )
+        self.assertEqual(len(list_duplicate_groups(self.database_path, 2027, 1)), 1)
+        ids = [item.id for item in group.transactions]
+        resolve_duplicate_group(
+            self.database_path,
+            group.fingerprint,
+            ids,
+            [item.id for item in group.transactions if item.description == "Shop"],
+            True,
+            group.recovery_revision,
+        )
+        removed = list_removed_duplicates(self.database_path)[0]
+        resolve_removed_duplicates(
+            self.database_path, removed.id, None, "restore", False
+        )
+        restored_group = list_duplicate_groups(self.database_path, 2026)[0]
+        self.assertEqual(
+            {item.description for item in restored_group.transactions},
+            {"Shop", "Edited"},
+        )
+
+    def test_edit_detects_current_matches_and_rejects_stale_saves(self):
+        add_manual_transaction(
+            self.database_path, "2026-11-20", "Jedzenie", "Essential", 100, "First"
+        )
+        add_manual_transaction(
+            self.database_path, "2026-11-20", "Jedzenie", "Essential", 200, "Second"
+        )
+        first, second = list_transactions(self.database_path, 2026)
+        update_transaction(
+            self.database_path,
+            second.id,
+            second.fingerprint,
+            first.transaction_date,
+            first.category,
+            first.priority,
+            first.amount_minor,
+            first.description,
+        )
+        self.assertTrue(
+            all(
+                item.duplicate_candidate
+                for item in list_transactions(self.database_path, 2026)
+            )
+        )
+        with self.assertRaises(DuplicateReviewConflict):
+            update_transaction(
+                self.database_path,
+                second.id,
+                second.fingerprint,
+                "2026-11-20",
+                "Jedzenie",
+                "Essential",
+                300,
+                "Stale",
+            )
+        self.assertEqual(
+            len(list_duplicate_groups(self.database_path, 2026)[0].transactions), 2
+        )
+
+    def test_edit_rejects_duplicate_review_opened_before_the_edit(self):
+        row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
+        import_normalized_csv(self.database_path, row * 2, "bank.csv")
+        group = list_duplicate_groups(self.database_path, 2026)[0]
+        member_ids = [item.id for item in group.transactions]
+        transaction = list_transactions(self.database_path, 2026)[0]
+        update_transaction(
+            self.database_path,
+            transaction.id,
+            transaction.fingerprint,
+            transaction.transaction_date,
+            transaction.category,
+            transaction.priority,
+            transaction.amount_minor,
+            "Edited",
+        )
+        with self.assertRaises(DuplicateReviewConflict):
+            resolve_duplicate_group(
+                self.database_path,
+                group.fingerprint,
+                member_ids,
+                member_ids[:1],
+                True,
+                group.recovery_revision,
+            )
+        self.assertEqual(len(list_transactions(self.database_path, 2026)), 2)
+
+    def test_migrates_existing_transaction_and_recovery_fingerprints(self):
+        connection = sqlite3.connect(self.database_path)
+        try:
+            connection.executescript(
+                SCHEMA.replace("    original_fingerprint TEXT,\n", "")
+            )
+            connection.execute(
+                "INSERT INTO transactions (transaction_date, category, priority, amount_minor, "
+                "description, fingerprint, source_file) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "2026-11-20",
+                    "Jedzenie",
+                    "Essential",
+                    100,
+                    "Shop",
+                    "legacy",
+                    "bank.csv",
+                ),
+            )
+            connection.execute(
+                "INSERT INTO removed_duplicate_transactions "
+                "(id, removal_id, transaction_date, category, priority, amount_minor, "
+                "description, fingerprint, source_file, imported_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "removed",
+                    "group",
+                    "2026-11-20",
+                    "Jedzenie",
+                    "Essential",
+                    100,
+                    "Shop",
+                    "legacy",
+                    "bank.csv",
+                    "2026-11-20",
+                ),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        connection = connect(self.database_path)
+        try:
+            for table in ("transactions", "removed_duplicate_transactions"):
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT original_fingerprint FROM " + table
+                    ).fetchone()[0],
+                    "legacy",
+                )
+        finally:
+            connection.close()
 
     def test_keep_marks_only_selected_duplicate_candidate_as_reviewed(self):
         row = "20.11.2026\tJedzenie\tEssential\t14,70\tShop\n"
