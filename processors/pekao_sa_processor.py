@@ -120,9 +120,18 @@ class PekaoSaProcessor(processor.BankProcessor):
             category = row[3].lower()
             description = row[1].lower()
             operation_title = row[4].lower()
+            amount = float(row[2].replace(",", ".").replace(" ", ""))
             is_internal_transfer = (
                 pekao_sa_dict.CategoryIgnored.PRZELEW_NA_DRUGIE_KONTO.value
                 in operation_title
+            )
+            is_non_spending_income = amount > 0 and (
+                category == "emerytura, renta"
+                or (
+                    category == "przelew pożyczki/kredytu"
+                    and "spłata pożyczki" in operation_title
+                )
+                or "świadczenie świąteczne z zfśs" in operation_title
             )
 
             # Find the category group based on the category
@@ -131,7 +140,7 @@ class PekaoSaProcessor(processor.BankProcessor):
                 if category in group_info["categories"]:
                     matching_category_group = category_group
                     break
-            if is_internal_transfer:
+            if is_internal_transfer or is_non_spending_income:
                 matching_category_group = Category.IGNORED
 
             output_priority = ""
@@ -140,7 +149,7 @@ class PekaoSaProcessor(processor.BankProcessor):
                 exception in description
                 for exception in exceptions[priority.Priority.SHOULDNT_HAVE]
             )
-            if is_internal_transfer:
+            if is_internal_transfer or is_non_spending_income:
                 output_priority = "="
             elif exception_found:
                 output_priority = (
@@ -174,9 +183,7 @@ class PekaoSaProcessor(processor.BankProcessor):
             # change , to . in float values
             # FIXME: fix this and use locale or maybe add decimal separator
             # as another argument to CLI
-            row[2] = row[2].replace(",", ".")
-            row[2] = row[2].replace(" ", "")
-            row[2] = -1 * float(row[2])
+            row[2] = -1 * amount
             row[2] = str(row[2]).replace(".", ",")
 
             # data kategoria priorytet wydano opis

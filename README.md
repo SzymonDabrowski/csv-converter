@@ -64,6 +64,11 @@ python bank_csv_converter.py input1.csv input2.csv -o output.csv
 - `--preserve-repeated-rows`: keep all copies across input files when a row
   occurs more than once in any one file; other cross-file matches are deduplicated.
 
+Incoming Pekao pension and benefit payments categorized as `Emerytura, renta`,
+loan repayments explicitly labeled `Spłata pożyczki`, and holiday benefits
+explicitly labeled `Świadczenie świąteczne z ZFŚS` are ignored as non-spending
+income. Other uncertain incoming transactions remain available for review.
+
 On Windows, run `run.bat` from the directory containing the bank CSV files to
 process them together. It skips generated `out_*.csv` files. This runs the
 converter, not the test suite.
