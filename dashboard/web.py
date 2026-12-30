@@ -896,6 +896,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
     @app.post("/transactions/add")
     def add_transaction():
+        is_async = request.headers.get("X-Requested-With") == "XMLHttpRequest"
         rows = list(
             zip_longest(
                 *(
@@ -938,17 +939,19 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 )
             add_manual_transactions(app.config["DATABASE_PATH"], entries)
         except ValueError as error:
+            if is_async:
+                return jsonify(error=str(error)), 400
             flash(str(error), "error")
             return redirect(_dashboard_url(request.form))
 
-        flash(
-            (
-                "Transaction added."
-                if len(entries) == 1
-                else "{} transactions added.".format(len(entries))
-            ),
-            "success",
+        message = (
+            "Transaction added."
+            if len(entries) == 1
+            else "{} transactions added.".format(len(entries))
         )
+        if is_async:
+            return jsonify(message=message)
+        flash(message, "success")
         years = {date.year for date in dates}
         if len(years) > 1:
             return redirect(_dashboard_url(request.form))

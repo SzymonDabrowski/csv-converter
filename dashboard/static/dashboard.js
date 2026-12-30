@@ -625,6 +625,8 @@ document.addEventListener("click", (event) => {
     const amount = form.querySelector(".transaction-amount-field input");
     transactionAmountValues.delete(amount);
     amount.classList.remove("transaction-amount-rejected");
+    form.querySelector(".review-error").hidden = true;
+    form.querySelector(".manual-transaction-status").textContent = "";
     const details = form.closest("details");
     details.open = false;
     details.querySelector("summary").focus();
@@ -650,6 +652,83 @@ document.addEventListener("click", (event) => {
     neighbour.querySelector("input").focus();
   }
   updateManualTransactionRows(form);
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest(".manual-transaction-form");
+  if (!form || event.defaultPrevented) {
+    return;
+  }
+  event.preventDefault();
+  if (
+    document.querySelector(".transaction-edit-row:not([hidden])") &&
+    !window.confirm("Adding transactions will discard the transaction edit in progress. Continue?")
+  ) {
+    return;
+  }
+  const data = new FormData(form);
+  const controls = Array.from(form.querySelectorAll("input, select, button"), (control) => [
+    control, control.disabled,
+  ]);
+  const feedback = form.querySelector(".review-error");
+  const status = form.querySelector(".manual-transaction-status");
+  feedback.hidden = true;
+  status.textContent = "";
+  controls.forEach(([control]) => { control.disabled = true; });
+  let saved = false;
+  let rejected = false;
+  try {
+    const response = await fetch(form.action, {
+      method: "POST",
+      body: data,
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      rejected = response.status >= 400 && response.status < 500;
+      throw new Error(result.error || "Could not add transactions.");
+    }
+    saved = true;
+    const refreshedResponse = await fetch(window.location.href);
+    if (!refreshedResponse.ok) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const refreshedDocument = new DOMParser().parseFromString(
+      await refreshedResponse.text(), "text/html",
+    );
+    if (!refreshedDocument.querySelector("#transaction-pages")) {
+      throw new Error("Dashboard refresh failed.");
+    }
+    const oldTop = form.getBoundingClientRect().top;
+    updateClassifiedDashboard(refreshedDocument);
+    updateDashboardSections(refreshedDocument, [".period-picker"]);
+    const refreshedForm = document.querySelector(".manual-transaction-form");
+    if (refreshedForm) {
+      refreshedForm.closest("details").open = true;
+      refreshedForm.querySelector(".manual-transaction-status").textContent = result.message;
+      window.scrollBy(0, refreshedForm.getBoundingClientRect().top - oldTop);
+      refreshedForm.querySelector(".manual-transaction-submit").focus({ preventScroll: true });
+    } else {
+      document.querySelector("#transaction-page-announcement").textContent = result.message;
+    }
+  } catch (error) {
+    const currentForm = form.isConnected
+      ? form : document.querySelector(".manual-transaction-form");
+    const errorFeedback = currentForm
+      ? currentForm.querySelector(".review-error")
+      : document.querySelector(".transaction-page-error");
+    errorFeedback.textContent = saved
+      ? "Transactions added, but the dashboard could not refresh. Reload the page."
+      : rejected
+        ? error.message
+        : "Could not confirm whether transactions were added. Reload the page before trying again.";
+    errorFeedback.hidden = false;
+    if (rejected && form.isConnected) {
+      controls.forEach(([control, wasDisabled]) => { control.disabled = wasDisabled; });
+    } else if (!rejected && currentForm) {
+      currentForm.querySelector(".manual-transaction-submit").disabled = true;
+    }
+  }
 });
 
 document.addEventListener("click", (event) => {
