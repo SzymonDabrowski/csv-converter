@@ -14,8 +14,8 @@
 ## Local finance dashboard direction
 
 - The planned dashboard is local-first. Keep imported transactions, budget values, and any database on the user's machine; do not add cloud sync or external data transmission unless explicitly requested.
-- Build in stages: initially import the converter's normalized output and retain the existing converter workflow. Direct imports of original bank exports and data export are future scope unless requested.
-- Keep duplicate candidates visible for user review; do not silently discard potentially legitimate transactions with identical visible fields.
+- The MVP imports original bank exports through the converter and retains the existing converter CLI. Importing existing normalized output through the dashboard and data export are deferred unless requested.
+- Deduplicate exact raw rows across files in a dashboard import batch, except when a row repeats within any one file: retain all copies across that batch for review. Keep other duplicate candidates visible; do not silently discard potentially legitimate transactions with identical visible fields.
 - The dashboard should support year and month views, transactions, spending totals by category and priority, and a chart.
 - Budget inputs include both salaries and mortgage. Support shared defaults with monthly overrides.
 - Budget is income minus mortgage. Monthly balance/savings is budget minus spending. Annual total is the prior total plus the current month's balance, starting from a user-provided opening amount for the year.

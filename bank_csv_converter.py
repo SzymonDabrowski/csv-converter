@@ -2,8 +2,9 @@ import argparse
 import logging
 import os
 import time
+from collections import Counter
 from datetime import datetime
-from typing import Iterable, List, Set, Tuple
+from typing import Iterable, List, Optional, Set, Tuple
 from utils import csv_reader
 from utils import sanitizer
 from utils.config import OUTPUT_DATE_FORMAT
@@ -78,10 +79,12 @@ def determine_output_files(args, filenames: List[str]) -> Tuple[str, str, str]:
 
 
 def remove_rows_seen_in_previous_files(
-    data: List[List[str]], seen_rows: Set[Tuple[str, ...]]
+    data: List[List[str]],
+    seen_rows: Set[Tuple[str, ...]],
+    preserve_rows: Optional[Set[Tuple[str, ...]]] = None,
 ) -> List[List[str]]:
     """
-    Remove rows repeated in earlier input files, preserving duplicates within this file.
+    Remove rows repeated in earlier input files unless explicitly preserved.
     """
     if len(data) < 2:
         return data
@@ -89,6 +92,8 @@ def remove_rows_seen_in_previous_files(
     header = data[0]
     data_rows = data[1:]
     duplicate_keys = {tuple(row) for row in data_rows} & seen_rows
+    if preserve_rows:
+        duplicate_keys -= preserve_rows
     seen_rows.update(tuple(row) for row in data_rows)
 
     return [header] + [row for row in data_rows if tuple(row) not in duplicate_keys]
@@ -140,24 +145,44 @@ def main():
         default=None,
         help="Output CSV file (default: out_<filename>.csv or out_combined.csv)",
     )
-    parser.add_argument(
+    deduplication = parser.add_mutually_exclusive_group()
+    deduplication.add_argument(
         "--no-dedupe",
         action="store_true",
         help="Disable cross-file deduplication",
+    )
+    deduplication.add_argument(
+        "--preserve-repeated-rows",
+        action="store_true",
+        help="Keep all copies of rows repeated within any input file",
     )
 
     args = parser.parse_args()
     dedupe = not args.no_dedupe
 
+    source_data = None
+    preserve_rows: Set[Tuple[str, ...]] = set()
+    if args.preserve_repeated_rows:
+        source_data = [csv_reader.Csv.read(filename) for filename in args.filenames]
+        for data in source_data:
+            row_counts = Counter(tuple(row) for row in data[1:])
+            preserve_rows.update(row for row, count in row_counts.items() if count > 1)
+
     per_file_buckets = []
     seen_input_rows: Set[Tuple[str, ...]] = set()
-    for filename in args.filenames:
+    for index, filename in enumerate(args.filenames):
         processor = determine_processor(filename)
         bank_instance = bank.Bank(processor)
 
-        data = csv_reader.Csv.read(filename)
+        data = (
+            source_data[index]
+            if source_data is not None
+            else csv_reader.Csv.read(filename)
+        )
         if dedupe:
-            data = remove_rows_seen_in_previous_files(data, seen_input_rows)
+            data = remove_rows_seen_in_previous_files(
+                data, seen_input_rows, preserve_rows
+            )
         data = sanitizer.Sanitizer.sanitize_data(data)
         processed_data = bank_instance.process(data)
         buckets = bank_instance.group_output_data(processed_data)

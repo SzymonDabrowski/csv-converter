@@ -27,16 +27,23 @@ if defined fileList (
 
 :explicit_files
 set "fileList="
+set "converterOptions="
 :collect_files
 if "%~1"=="" goto run_explicit_files
+if "%~1"=="--preserve-repeated-rows" goto preserve_repeated_rows
 set "fileList=!fileList! "%~1""
+shift
+goto collect_files
+
+:preserve_repeated_rows
+set "converterOptions=--preserve-repeated-rows"
 shift
 goto collect_files
 
 :run_explicit_files
 if not defined fileList exit /b 2
 echo Processing explicitly selected files: !fileList!
-call :run_converter !fileList! --output out_combined.csv
+call :run_converter !fileList! --output out_combined.csv !converterOptions!
 exit /b !errorlevel!
 
 :run_converter

@@ -53,12 +53,30 @@ python bank_csv_converter.py input1.csv input2.csv -o output.csv
 - `-o output.csv`: optional output filename. By default, one input produces
   `out_<filename>.csv` and multiple inputs produce `out_combined.csv`.
 - `--no-dedupe`: keep repeated source rows across input files.
+- `--preserve-repeated-rows`: keep all copies across input files when a row
+  occurs more than once in any one file; other cross-file matches are deduplicated.
 
 On Windows, run `run.bat` from the directory containing the bank CSV files to
 process them together. It skips generated `out_*.csv` files. This runs the
 converter, not the test suite.
 
 ### Local Finance Dashboard
+
+#### MVP scope
+
+- Keep the dashboard, transactions, and settings local while preserving the
+  existing converter CLI.
+- Import original bank exports through the converter. Keep potential duplicates
+  visible for review rather than silently discarding them.
+- Provide year and month views with transactions, category and priority spending
+  totals, and charts.
+- Support two salaries and a mortgage with shared defaults and monthly overrides.
+  Budget is income minus mortgage; monthly balance is budget minus spending.
+- Calculate cumulative savings from a user-provided opening amount and monthly
+  balances, with editable future-month forecasts. Exclude average per day.
+- Defer dashboard import of existing normalized output and data export.
+
+#### Using the dashboard
 
 The dashboard imports the converter's normalized, tab-delimited output; it does
 not replace the bank converter workflow or connect to a remote service. Install
@@ -74,6 +92,11 @@ The dashboard stages only those files in a temporary directory, runs
 `out_combined_ignored.csv`, and queues rows from `out_combined_ambiguous.csv`
 for your review. Pending ambiguous rows do not affect spending totals. Assign a
 category and priority to add one as a transaction, or explicitly ignore it.
+Within one batch, exact raw rows appearing once per file are deduplicated across
+files. If a raw row occurs more than once in any one file, all copies across
+the batch are retained: regular transactions appear in duplicate review,
+ambiguous rows await classification, and ignored rows are excluded as usual.
+Regular duplicate candidates count toward spending until you decide which to keep.
 Select multiple ambiguous rows to ignore them in bulk, or accept those with
 their own category and priority selected; incomplete rows remain pending.
 Transactions and budget settings are stored in the local

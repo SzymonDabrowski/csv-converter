@@ -58,13 +58,17 @@ def import_original_files(
 
         environment = os.environ.copy()
         environment["BANK_CONVERTER_PYTHON"] = sys.executable
-        command = [
-            os.environ.get("COMSPEC", "cmd.exe"),
-            "/d",
-            "/c",
-            "call",
-            RUN_BATCH_PATH,
-        ] + input_paths
+        command = (
+            [
+                os.environ.get("COMSPEC", "cmd.exe"),
+                "/d",
+                "/c",
+                "call",
+                RUN_BATCH_PATH,
+            ]
+            + input_paths
+            + ["--preserve-repeated-rows"]
+        )
         try:
             result = subprocess.run(
                 command,
