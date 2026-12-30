@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.8] - 2026-12-31
+
+### Added
+
+- Edit transactions and permanently delete individual or selected transactions
+  from the dashboard, with confirmation for deletion.
+- Mark months and years complete to make them read-only until explicitly reopened.
+- Compare cumulative savings with the forecast plan in year and month views.
+- Add multiple manual transactions at once.
+
+### Changed
+
+- Improve dashboard controls, navigation, charts, and transaction entry while
+  preserving the current page position after manual additions.
+- Exclude identifiable incoming Pekao pension and benefit payments, loan
+  repayments, and holiday benefits from spending; keep uncertain income
+  available for review.
+
+### Fixed
+
+- Keep savings chart hover areas fully visible at the end of the year.
+
 ## [0.0.7] - 2026-12-30
 
 ### Added
