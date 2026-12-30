@@ -1327,16 +1327,76 @@ h3 {
 }
 
 .manual-transaction-form {
+  margin-top: 0.9rem;
+}
+
+.manual-transaction-rows {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.manual-transaction-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.8fr) auto;
   align-items: end;
   gap: 0.75rem;
-  margin-top: 0.9rem;
 }
 
 .manual-transaction-form input,
 .manual-transaction-form select {
   width: 100%;
+  min-width: 0;
+}
+
+.manual-transaction-remove {
+  width: 2.45rem;
+  padding: 0;
+}
+
+.manual-transaction-remove svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  vertical-align: middle;
+}
+
+.manual-transaction-remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.manual-transaction-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid #edf1ed;
+}
+
+@media (min-width: 901px) {
+  .manual-transaction-row + .manual-transaction-row label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 900px) {
+  .manual-transaction-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manual-transaction-row + .manual-transaction-row {
+    padding-top: 0.75rem;
+    border-top: 1px solid #edf1ed;
+  }
+
+  .manual-transaction-remove {
+    justify-self: end;
+  }
 }
 
 .transaction-filters {

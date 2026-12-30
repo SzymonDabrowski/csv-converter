@@ -590,6 +590,45 @@ function updateDashboardSections(refreshedDocument, selectors) {
   });
 }
 
+function updateManualTransactionRows(form) {
+  const removeButtons = form.querySelectorAll(".manual-transaction-remove");
+  const count = removeButtons.length;
+  removeButtons.forEach((button) => {
+    button.disabled = count === 1;
+  });
+  form.querySelector(".manual-transaction-submit").textContent =
+    count === 1 ? "Add transaction" : `Add ${count} transactions`;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".manual-transaction-add, .manual-transaction-remove");
+  if (!button) {
+    return;
+  }
+  const form = button.closest("form");
+  const rows = form.querySelector(".manual-transaction-rows");
+  if (button.classList.contains("manual-transaction-add")) {
+    const previous = rows.lastElementChild;
+    const row = previous.cloneNode(true);
+    row.querySelectorAll("input").forEach((input) => {
+      input.value = input.type === "date"
+        ? previous.querySelector("input[type='date']").value
+        : "";
+    });
+    row.querySelectorAll("select").forEach((select) => {
+      select.selectedIndex = 0;
+    });
+    rows.append(row);
+    row.querySelector("select").focus();
+  } else {
+    const row = button.closest(".manual-transaction-row");
+    const neighbour = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    neighbour.querySelector("input").focus();
+  }
+  updateManualTransactionRows(form);
+});
+
 let paginationController = null;
 initializeTransactionFilterControls(document, []);
 

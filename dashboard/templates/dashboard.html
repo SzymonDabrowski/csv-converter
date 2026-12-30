@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -546,22 +546,32 @@
             <input type="hidden" name="page" value="{{ transaction_page }}">
             <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
             {{ transaction_query_inputs() }}
-            <label>Date <input name="transaction_date" type="date" value="{{ transaction_default_date }}" required></label>
-            <label>Category
-              <select name="category" required>
-                <option value="" selected disabled>Choose category</option>
-                {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Priority
-              <select name="priority" required>
-                <option value="" selected disabled>Choose priority</option>
-                {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Amount <input name="amount" type="number" step="0.01" required></label>
-            <label>Description <input name="description" type="text" required></label>
-            <button type="submit">Add transaction</button>
+            <div class="manual-transaction-rows">
+              <div class="manual-transaction-row">
+                <label><span>Date</span> <input name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction_default_date }}" required></label>
+                <label><span>Category</span>
+                  <select name="category" required>
+                    <option value="" selected disabled>Choose category</option>
+                    {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label><span>Priority</span>
+                  <select name="priority" required>
+                    <option value="" selected disabled>Choose priority</option>
+                    {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label><span>Amount</span> <input name="amount" type="number" step="0.01" required></label>
+                <label><span>Description</span> <input name="description" type="text" pattern=".*\S.*" required></label>
+                <button class="secondary-button manual-transaction-remove" type="button" aria-label="Remove row" title="Remove row" disabled>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>
+                </button>
+              </div>
+            </div>
+            <button class="secondary-button manual-transaction-add" type="button">+ Add another</button>
+            <div class="manual-transaction-actions">
+              <button class="manual-transaction-submit" type="submit">Add transaction</button>
+            </div>
           </form>
         </details>
         <p class="sr-only" id="duplicate-review-status" role="status" aria-live="polite"></p>

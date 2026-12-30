@@ -3,6 +3,7 @@ import re
 import secrets
 from datetime import date, datetime
 from decimal import InvalidOperation
+from itertools import zip_longest
 from typing import Dict, List, Optional, Union
 
 from flask import (
@@ -32,7 +33,7 @@ from dashboard.finance import (
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
     DuplicateReviewConflict,
-    add_manual_transaction,
+    add_manual_transactions,
     clear_imported_data,
     count_imported_transactions,
     list_duplicate_groups,
@@ -779,32 +780,70 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
     @app.post("/transactions/add")
     def add_transaction():
+        rows = list(
+            zip_longest(
+                *(
+                    request.form.getlist(name)
+                    for name in (
+                        "transaction_date",
+                        "category",
+                        "priority",
+                        "amount",
+                        "description",
+                    )
+                ),
+                fillvalue="",
+            )
+        ) or [("",) * 5]
         try:
-            date_value = request.form.get("transaction_date", "").strip()
-            try:
-                parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
-            except ValueError as error:
-                raise ValueError("Enter a valid transaction date.") from error
-            if parsed_date.strftime("%Y-%m-%d") != date_value:
-                raise ValueError("Enter a valid transaction date.")
-            amount_value = request.form.get("amount", "").strip()
-            if not amount_value:
-                raise ValueError("Amount is required.")
-            add_manual_transaction(
-                app.config["DATABASE_PATH"],
-                date_value,
-                request.form.get("category", ""),
-                request.form.get("priority", ""),
-                parse_amount(amount_value),
-                request.form.get("description", ""),
-            )
-            flash("Transaction added.", "success")
-            return redirect(
-                url_for("index", year=parsed_date.year, month=parsed_date.month)
-            )
+            entries = []
+            dates = []
+            for number, row in enumerate(rows, 1):
+                date_value, category, priority, amount_value, description = row
+                date_value = date_value.strip()
+                amount_value = amount_value.strip()
+                try:
+                    try:
+                        parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
+                    except ValueError as error:
+                        raise ValueError("Enter a valid transaction date.") from error
+                    if parsed_date.strftime("%Y-%m-%d") != date_value:
+                        raise ValueError("Enter a valid transaction date.")
+                    if not amount_value:
+                        raise ValueError("Amount is required.")
+                    amount_minor = parse_amount(amount_value)
+                except ValueError as error:
+                    if len(rows) == 1:
+                        raise
+                    raise ValueError("Row {}: {}".format(number, error)) from error
+                dates.append(parsed_date)
+                entries.append(
+                    (date_value, category, priority, amount_minor, description)
+                )
+            add_manual_transactions(app.config["DATABASE_PATH"], entries)
         except ValueError as error:
             flash(str(error), "error")
             return redirect(_dashboard_url(request.form))
+
+        flash(
+            (
+                "Transaction added."
+                if len(entries) == 1
+                else "{} transactions added.".format(len(entries))
+            ),
+            "success",
+        )
+        years = {date.year for date in dates}
+        if len(years) > 1:
+            return redirect(_dashboard_url(request.form))
+        months = {date.month for date in dates}
+        return redirect(
+            url_for(
+                "index",
+                year=years.pop(),
+                month=months.pop() if len(months) == 1 else None,
+            )
+        )
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():

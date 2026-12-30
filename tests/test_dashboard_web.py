@@ -458,6 +458,37 @@ class DashboardWebTests(unittest.TestCase):
         year_response = self.client.get("/?year=2026")
         self.assertIn(b"Imported transactions:</strong> 0", year_response.data)
 
+    def test_manual_transaction_form_adds_several_rows_at_once(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-12-01"],
+            "category": ["Jedzenie", "Transport"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post("/transactions/add", data=data)
+
+        self.assertEqual(urlparse(response.location).query, "year=2026")
+        saved = list_transactions(self.database_path, 2026)
+        self.assertEqual({item.description for item in saved}, {"Shop", "Bus"})
+
+    def test_manual_transaction_rows_are_all_rejected_if_one_is_invalid(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-11-21"],
+            "category": ["Jedzenie", "Invalid"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post(
+            "/transactions/add", data=data, follow_redirects=True
+        )
+
+        self.assertIn(b"Row 2: Choose a valid transaction category.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
     def test_manual_transaction_rejects_invalid_category(self):
         response = self.client.post(
             "/transactions/add",
