@@ -76,6 +76,46 @@ class PekaoInternalTransferTests(unittest.TestCase):
 
         self.assertEqual(processed[0][1], Category.OTHERS.value)
 
+    def test_identified_income_is_ignored_only_when_incoming(self):
+        examples = [
+            ("Emerytura, renta", "świadczenie", "ZUS"),
+            ("Przelew pożyczki/kredytu", "Spłata pożyczki", "Person"),
+            ("Inne", "Świadczenie świąteczne z ZFŚS", "Employer"),
+        ]
+        for category, title, recipient in examples:
+            for amount, expected in (
+                ("100,00", Category.IGNORED),
+                ("-100,00", Category.OTHERS),
+            ):
+                with self.subTest(category=category, title=title, amount=amount):
+                    data = [["01.12.2026", recipient, amount, category, title]]
+                    groups = PekaoSaProcessor.get_category_groups()
+                    PekaoSaProcessor.update_categories(
+                        PekaoSaProcessor.get_categories(data), groups
+                    )
+
+                    processed = PekaoSaProcessor.process(data, groups)
+
+                    self.assertEqual(processed[0][1], expected.value)
+                    if expected is Category.IGNORED:
+                        self.assertEqual(processed[0][2], "=")
+
+    def test_other_incoming_loan_transfer_remains_ambiguous(self):
+        data = [
+            ["01.12.2026", "Person", "100,00", "Przelew pożyczki/kredytu", "Pożyczka"]
+        ]
+        groups = PekaoSaProcessor.get_category_groups()
+        PekaoSaProcessor.update_categories(
+            PekaoSaProcessor.get_categories(data), groups
+        )
+
+        processed = PekaoSaProcessor.process(data, groups)
+        regular, ambiguous, ignored = PekaoSaProcessor.group_output_data(processed)
+
+        self.assertEqual(regular, [])
+        self.assertEqual(len(ambiguous), 1)
+        self.assertEqual(ignored, [])
+
 
 if __name__ == "__main__":
     unittest.main()
