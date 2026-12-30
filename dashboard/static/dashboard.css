@@ -1306,12 +1306,20 @@ h3 {
   margin-top: 0.6rem;
 }
 
+.monthly-savings tbody tr {
+  cursor: pointer;
+}
+
+.monthly-savings tbody tr:hover {
+  background: #edf6f0;
+}
+
 .monthly-savings a {
   color: #236d4b;
   text-decoration: none;
 }
 
-.monthly-savings a:hover {
+.monthly-savings tr:hover a {
   text-decoration: underline;
 }
 

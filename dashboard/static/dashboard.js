@@ -644,6 +644,19 @@ document.addEventListener("click", (event) => {
   updateManualTransactionRows(form);
 });
 
+document.addEventListener("click", (event) => {
+  const row = event.target.closest(".monthly-savings tbody tr");
+  if (!row || event.target.closest("a") || window.getSelection().toString()) {
+    return;
+  }
+  const link = row.querySelector("a");
+  if (event.ctrlKey || event.metaKey) {
+    window.open(link.href, "_blank", "noopener");
+  } else {
+    link.click();
+  }
+});
+
 let paginationController = null;
 initializeTransactionFilterControls(document, []);
 
