@@ -86,6 +86,28 @@ document.querySelectorAll(".inline-income-form").forEach((form) => {
   });
 });
 
+const importDialog = document.querySelector("#import-dialog");
+if (importDialog) {
+  const form = importDialog.querySelector(".import-form");
+  const dropzone = form.querySelector(".import-dropzone");
+  const input = dropzone.querySelector("input");
+  const status = dropzone.querySelector(".import-file-status");
+  const prompt = status.textContent;
+  function showSelectedFiles() {
+    const names = Array.from(input.files, (file) => file.name);
+    status.textContent = names.join(", ") || prompt;
+  }
+  input.addEventListener("change", showSelectedFiles);
+  input.addEventListener("dragenter", () => dropzone.classList.add("is-dragging"));
+  ["dragleave", "drop"].forEach((type) => {
+    input.addEventListener(type, () => dropzone.classList.remove("is-dragging"));
+  });
+  importDialog.addEventListener("close", () => {
+    form.reset();
+    showSelectedFiles();
+  });
+}
+
 const settingsDialog = document.querySelector("#settings-dialog");
 if (settingsDialog) {
   const menu = settingsDialog.querySelector("#settings-menu");
@@ -138,6 +160,21 @@ function initializeMonthlyChart(section) {
     }),
   );
   let highlightedPriority = "";
+  const chartValues = Array.from(monthlyChart.querySelectorAll(".chart-value"));
+  const chartLabels = Array.from(monthlyChart.querySelectorAll(".chart-label"));
+  new ResizeObserver(() => {
+    // Measure the untilted text, then tilt only what does not fit.
+    monthlyChart.classList.remove("has-tilted-values", "has-tilted-labels");
+    const valuesClipped = chartValues.some(
+      (value) => value.scrollWidth > value.clientWidth,
+    );
+    const labelBounds = chartLabels.map((label) => label.getBoundingClientRect());
+    const labelsCrowded = labelBounds.some(
+      (bounds, index) => index > 0 && bounds.left - labelBounds[index - 1].right < 2,
+    );
+    monthlyChart.classList.toggle("has-tilted-values", valuesClipped);
+    monthlyChart.classList.toggle("has-tilted-labels", labelsCrowded);
+  }).observe(monthlyChart);
   const initialUrl = new URL(window.location.href);
   const initialPriority = Array.from(priorityButtons).find(
     (button) =>
@@ -553,6 +590,73 @@ function updateDashboardSections(refreshedDocument, selectors) {
   });
 }
 
+function updateManualTransactionRows(form) {
+  const removeButtons = form.querySelectorAll(".manual-transaction-remove");
+  const count = removeButtons.length;
+  removeButtons.forEach((button) => {
+    button.disabled = count === 1;
+  });
+  form.querySelector(".manual-transaction-submit").textContent =
+    count === 1 ? "Add transaction" : `Add ${count} transactions`;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(
+    ".manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel",
+  );
+  if (!button) {
+    return;
+  }
+  const form = button.closest("form");
+  const rows = form.querySelector(".manual-transaction-rows");
+  if (button.classList.contains("manual-transaction-cancel")) {
+    while (rows.children.length > 1) {
+      rows.lastElementChild.remove();
+    }
+    form.reset();
+    const amount = form.querySelector(".transaction-amount-field input");
+    transactionAmountValues.delete(amount);
+    amount.classList.remove("transaction-amount-rejected");
+    const details = form.closest("details");
+    details.open = false;
+    details.querySelector("summary").focus();
+  } else if (button.classList.contains("manual-transaction-add")) {
+    const previous = rows.lastElementChild;
+    const row = previous.cloneNode(true);
+    row.querySelectorAll("input").forEach((input) => {
+      input.value = input.type === "date"
+        ? previous.querySelector("input[type='date']").value
+        : "";
+      input.classList.remove("transaction-amount-rejected");
+    });
+    row.querySelector(".transaction-amount-feedback").textContent = "";
+    row.querySelectorAll("select").forEach((select) => {
+      select.selectedIndex = 0;
+    });
+    rows.append(row);
+    row.querySelector("select").focus();
+  } else {
+    const row = button.closest(".manual-transaction-row");
+    const neighbour = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    neighbour.querySelector("input").focus();
+  }
+  updateManualTransactionRows(form);
+});
+
+document.addEventListener("click", (event) => {
+  const row = event.target.closest(".monthly-savings tbody tr");
+  if (!row || event.target.closest("a") || window.getSelection().toString()) {
+    return;
+  }
+  const link = row.querySelector("a");
+  if (event.ctrlKey || event.metaKey) {
+    window.open(link.href, "_blank", "noopener");
+  } else {
+    link.click();
+  }
+});
+
 let paginationController = null;
 initializeTransactionFilterControls(document, []);
 
@@ -679,7 +783,7 @@ document.addEventListener("input", (event) => {
   const feedback = input.closest(".transaction-amount-group")
     .querySelector(".transaction-amount-feedback");
   if (!/^-?(?:[0-9]+(?:,[0-9]{0,2})?)?$/.test(normalized)) {
-    input.value = transactionAmountValues.get(input);
+    input.value = transactionAmountValues.get(input) || "";
     const position = Math.min(start, input.value.length);
     input.setSelectionRange(position, position);
     input.classList.add("transaction-amount-rejected");
@@ -773,7 +877,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest(".transaction-filter-actions a");
+  const link = event.target.closest(".transaction-filter-actions a, .transaction-filter-clear");
   if (
     !link || event.defaultPrevented || event.button !== 0 ||
     event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
@@ -783,7 +887,9 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   loadTransactionPage(
     new URL(link.href), ".transaction-filters", true,
-    "[data-filter-apply='filters']",
+    link.dataset.clear
+      ? `[aria-controls='${link.dataset.clear}']`
+      : "[data-filter-apply='filters']",
   );
 });
 

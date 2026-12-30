@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -34,6 +34,7 @@
     <header class="topbar">
       <a class="brand" href="{{ url_for('index', year=year) }}">Household finances</a>
       <form class="period-picker" method="get" action="{{ url_for('index') }}">
+        <div class="period-control">
           <select name="year">
             {% for option in available_years %}
               <option value="{{ option }}" {% if option == year %}selected{% endif %}>{{ option }}</option>
@@ -47,7 +48,13 @@
               {% endfor %}
             </optgroup>
           </select>
-        <button type="submit">Show</button>
+          <button type="submit" aria-label="Show selected period" title="Show selected period">
+            <svg class="period-show-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true">
+              <circle cx="6.5" cy="6.5" r="4"></circle>
+              <path d="m9.5 9.5 4 4"></path>
+            </svg>
+          </button>
+        </div>
         <div class="nav-import-action">
           <button class="secondary-button nav-import-button" id="open-import-dialog" type="button">
             <svg class="download-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
@@ -70,24 +77,30 @@
       id="import-dialog"
       aria-labelledby="import-dialog-title"
     >
-      <div class="section-heading">
+      <div class="import-header">
+        <span class="import-header-icon">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+            <path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 12.5v3h13v-3"></path>
+          </svg>
+        </span>
         <div>
-          <p class="eyebrow">Original bank exports</p>
-          <h2 id="import-dialog-title">Run converter and import</h2>
+          <h2 id="import-dialog-title">Import transactions</h2>
+          <p class="subtle">Select CSV files, up to {{ config["MAX_CONTENT_LENGTH"] // (1024 * 1024) }} MB in total.</p>
         </div>
-        <button class="secondary-button" id="close-import-dialog" type="button">Close</button>
       </div>
-      <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
       <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
-        <input type="file" name="files" accept=".csv,text/csv" multiple required>
-        <button type="submit">Convert and import</button>
-      </form>
-      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
-        <label class="clear-confirm">
-          <input type="checkbox" name="confirm" value="yes" required>
-          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept in settings.
-        </label>
-        <button class="danger-button" type="submit">Clear imported data</button>
+        <div class="import-dropzone">
+          <input type="file" name="files" accept=".csv,text/csv" aria-label="Bank CSV files" multiple required>
+          <svg viewBox="0 0 64 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+            <path d="M8 3h32l21 21v47a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z"></path>
+            <path d="M40 3v15a6 6 0 0 0 6 6h15M32 60V38m0 0-9 9m9-9 9 9"></path>
+          </svg>
+          <span class="import-file-status" aria-live="polite">Drop files here or click to browse</span>
+        </div>
+        <div class="import-actions">
+          <button class="secondary-button" id="close-import-dialog" type="button">Cancel</button>
+          <button type="submit">Import</button>
+        </div>
       </form>
     </dialog>
 
@@ -338,6 +351,11 @@
           </div>
         </div>
         <div class="year-chart" role="img" aria-label="Monthly spending chart for {{ year }}">
+                  <div class="year-chart-axis" aria-hidden="true">
+                    {% for tick in chart_ticks %}
+                      <span class="year-chart-tick" style="bottom: {{ tick.offset }}px"><span>{{ tick.label }}</span></span>
+                    {% endfor %}
+                  </div>
           {% for point in chart %}
             <a class="chart-column {% if point.forecast %}forecast-column{% endif %}"
                href="{{ url_for('index', year=year, month=loop.index) }}"
@@ -528,22 +546,41 @@
             <input type="hidden" name="page" value="{{ transaction_page }}">
             <input type="hidden" name="per_page" value="{{ transaction_page_size }}">
             {{ transaction_query_inputs() }}
-            <label>Date <input name="transaction_date" type="date" value="{{ transaction_default_date }}" required></label>
-            <label>Category
-              <select name="category" required>
-                <option value="" selected disabled>Choose category</option>
-                {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Priority
-              <select name="priority" required>
-                <option value="" selected disabled>Choose priority</option>
-                {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
-              </select>
-            </label>
-            <label>Amount <input name="amount" type="number" step="0.01" required></label>
-            <label>Description <input name="description" type="text" required></label>
-            <button type="submit">Add transaction</button>
+            <div class="manual-transaction-rows">
+              <div class="manual-transaction-row">
+                <label><span>Date</span> <input name="transaction_date" type="date" min="1900-01-01" max="9998-12-31" value="{{ transaction_default_date }}" required></label>
+                <label><span>Category</span>
+                  <select name="category" required>
+                    <option value="" selected disabled>Choose category</option>
+                    {% for category in review_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label><span>Priority</span>
+                  <select name="priority" required>
+                    <option value="" selected disabled>Choose priority</option>
+                    {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
+                  </select>
+                </label>
+                <div class="transaction-amount-group">
+                  <label><span>Amount</span>
+                    <span class="transaction-amount-field">
+                      <input name="amount" type="text" inputmode="decimal" placeholder="0,00" pattern="-?[0-9]+([.,][0-9]{1,2})?" title="Enter an amount with at most two decimal places. Use a minus sign for refunds." required>
+                      <span>zł</span>
+                    </span>
+                  </label>
+                  <span class="transaction-amount-feedback sr-only" role="status"></span>
+                </div>
+                <label><span>Description</span> <input name="description" type="text" pattern=".*\S.*" required></label>
+                <button class="secondary-button manual-transaction-remove" type="button" aria-label="Remove row" title="Remove row" disabled>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>
+                </button>
+              </div>
+            </div>
+            <button class="secondary-button manual-transaction-add" type="button">+ Add another</button>
+            <div class="manual-transaction-actions">
+              <button class="secondary-button manual-transaction-cancel" type="button">Cancel</button>
+              <button class="manual-transaction-submit" type="submit">Add transaction</button>
+            </div>
           </form>
         </details>
         <p class="sr-only" id="duplicate-review-status" role="status" aria-live="polite"></p>
@@ -605,9 +642,27 @@
         <p class="sr-only" id="transaction-page-announcement" role="status" aria-live="polite"></p>
         <div id="transaction-pages">
         <div class="transaction-filters">
+          {% set clear_filters_url = url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) %}
+          {% set clear_icon %}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>{% endset %}
           <div class="transaction-filter-toolbar" hidden>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">Filters{% if transaction_filters_active %} (active){% endif %}</button>
-            <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">Sorting{% if transaction_sort_active %} (active){% endif %}</button>
+            <span class="transaction-filter-item">
+              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-filter-fields" aria-expanded="false">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z"></path></svg>
+                Filters{% if transaction_filters_active %} (active){% endif %}
+              </button>
+              {% if transaction_filters_active %}
+                <a class="transaction-filter-clear" href="{{ clear_filters_url }}" data-clear="transaction-filter-fields" aria-label="Clear filters" title="Clear filters">{{ clear_icon }}</a>
+              {% endif %}
+            </span>
+            <span class="transaction-filter-item">
+              <button type="button" class="secondary-button transaction-filter-toggle" aria-controls="transaction-sort-fields" aria-expanded="false">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10m-2.5-2.5L11 13l2.5-2.5"></path></svg>
+                Sorting{% if transaction_sort_active %} (active){% endif %}
+              </button>
+              {% if transaction_sort_active %}
+                <a class="transaction-filter-clear" href="{{ clear_sort_url }}" data-clear="transaction-sort-fields" aria-label="Clear sorting" title="Clear sorting">{{ clear_icon }}</a>
+              {% endif %}
+            </span>
           </div>
           <form class="transaction-filter-panel" id="transaction-filter-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction filters">
           <input type="hidden" name="year" value="{{ year }}">
@@ -679,7 +734,7 @@
           <p class="subtle transaction-filter-note">Leave categories or priorities unchecked to include all.</p>
           <div class="transaction-filter-actions">
             <button type="submit" data-filter-apply="filters">Apply filters</button>
-            <a class="secondary-button" href="{{ url_for('index', year=year, month=month, per_page=transaction_page_size, page=1, sort_by=transaction_filters.sort_by, sort_order=transaction_filters.sort_order) }}">Clear filters</a>
+            <a class="secondary-button" href="{{ clear_filters_url }}">Clear filters</a>
           </div>
           </form>
           <form class="transaction-filter-panel" id="transaction-sort-fields" method="get" action="{{ url_for('index') }}" aria-label="Transaction sorting">
@@ -782,6 +837,7 @@
           <button type="button" data-settings-target="year">{{ year }} settings</button>
           <button type="button" data-settings-target="months">Monthly overrides</button>
           <button type="button" data-settings-target="recovery">Removed transactions</button>
+          <button type="button" data-settings-target="clear">Clear imported data</button>
         </nav>
         <form class="settings-form" data-settings-view="defaults" method="post" action="{{ url_for('update_defaults') }}">
           <input type="hidden" name="year" value="{{ year }}">
@@ -890,6 +946,14 @@
           <p class="empty-state">No removed transactions to recover.</p>
         {% endif %}
       </section>
+      <form class="settings-form" data-settings-view="clear" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
+        <h3>Clear imported data</h3>
+        <label class="clear-confirm">
+          <input type="checkbox" name="confirm" value="yes" required>
+          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept under Removed transactions.
+        </label>
+        <button class="danger-button" type="submit">Clear imported data</button>
+      </form>
       </dialog>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
     </main>

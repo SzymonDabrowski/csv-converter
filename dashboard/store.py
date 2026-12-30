@@ -933,6 +933,38 @@ def add_manual_transaction(
     description: str,
 ) -> None:
     """Add one user-entered transaction and flag matching fingerprints."""
+    add_manual_transactions(
+        database_path,
+        [(transaction_date, category, priority, amount_minor, description)],
+    )
+
+
+def add_manual_transactions(
+    database_path: str, entries: Sequence[Tuple[str, str, str, int, str]]
+) -> None:
+    """Add user-entered transactions; save none if any entry is invalid."""
+    connection = connect(database_path)
+    try:
+        with connection:
+            for number, entry in enumerate(entries, 1):
+                try:
+                    _insert_manual_transaction(connection, *entry)
+                except ValueError as error:
+                    if len(entries) == 1:
+                        raise
+                    raise ValueError("Row {}: {}".format(number, error)) from error
+    finally:
+        connection.close()
+
+
+def _insert_manual_transaction(
+    connection: sqlite3.Connection,
+    transaction_date: str,
+    category: str,
+    priority: str,
+    amount_minor: int,
+    description: str,
+) -> None:
     try:
         date_value = datetime.strptime(transaction_date, _NORMALIZED_DATE_FORMAT)
         parsed_date = date_value.strftime(_NORMALIZED_DATE_FORMAT)
@@ -947,47 +979,41 @@ def add_manual_transaction(
     if not description:
         raise ValueError("Description is required.")
 
-    connection = connect(database_path)
-    try:
-        with connection:
-            if category not in _review_category_options(connection):
-                raise ValueError("Choose a valid transaction category.")
-            if priority not in list_review_priorities():
-                raise ValueError("Choose a valid transaction priority.")
+    if category not in _review_category_options(connection):
+        raise ValueError("Choose a valid transaction category.")
+    if priority not in list_review_priorities():
+        raise ValueError("Choose a valid transaction priority.")
 
-            fingerprint = _fingerprint(
-                transaction_date, category, priority, amount_minor, description
-            )
-            existing_count = connection.execute(
-                "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
-                (fingerprint,),
-            ).fetchone()["count"]
-            if existing_count:
-                connection.execute(
-                    "UPDATE transactions SET duplicate_candidate = 1 "
-                    "WHERE fingerprint = ?",
-                    (fingerprint,),
-                )
-            connection.execute(
-                """
-                INSERT INTO transactions (
-                    transaction_date, category, priority, amount_minor,
-                    description, fingerprint, duplicate_candidate, source_file
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    transaction_date,
-                    category,
-                    priority,
-                    amount_minor,
-                    description,
-                    fingerprint,
-                    int(existing_count > 0),
-                    "Manual entry",
-                ),
-            )
-    finally:
-        connection.close()
+    fingerprint = _fingerprint(
+        transaction_date, category, priority, amount_minor, description
+    )
+    existing_count = connection.execute(
+        "SELECT COUNT(*) AS count FROM transactions WHERE fingerprint = ?",
+        (fingerprint,),
+    ).fetchone()["count"]
+    if existing_count:
+        connection.execute(
+            "UPDATE transactions SET duplicate_candidate = 1 WHERE fingerprint = ?",
+            (fingerprint,),
+        )
+    connection.execute(
+        """
+        INSERT INTO transactions (
+            transaction_date, category, priority, amount_minor,
+            description, fingerprint, duplicate_candidate, source_file
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            transaction_date,
+            category,
+            priority,
+            amount_minor,
+            description,
+            fingerprint,
+            int(existing_count > 0),
+            "Manual entry",
+        ),
+    )
 
 
 def _transaction_date_bounds(year: int, month: Optional[int]) -> Tuple[str, str]:

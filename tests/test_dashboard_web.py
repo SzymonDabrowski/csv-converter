@@ -132,6 +132,12 @@ class DashboardWebTests(unittest.TestCase):
                 self.assertIn(b'data-settings-target="year"', dialog)
                 self.assertIn(b'data-settings-target="months"', dialog)
                 self.assertIn(b'data-settings-target="recovery"', dialog)
+                self.assertIn(b'data-settings-target="clear"', dialog)
+                self.assertIn(b'action="/data/clear"', dialog)
+                import_dialog = response.data.split(b'id="import-dialog"', 1)[1].split(
+                    b"</dialog>", 1
+                )[0]
+                self.assertNotIn(b'action="/data/clear"', import_dialog)
                 self.assertIn(b"Monthly overrides for 2026", dialog)
                 self.assertIn(b'name="salary_one_1"', dialog)
                 self.assertIn(b'name="forecast_12"', dialog)
@@ -352,6 +358,23 @@ class DashboardWebTests(unittest.TestCase):
         self.assertIn(b'data-total-height="125"', february)
         self.assertIn(b'data-positive-height="125"', february)
 
+    def test_monthly_spending_chart_axis_uses_zero_and_round_values(self):
+        cases = (
+            (1200000, [("0 zł", 0.0), ("5 000 zł", 62.5), ("10 000 zł", 125.0)]),
+            (0, [("0 zł", 0.0)]),
+        )
+        for forecast, expected in cases:
+            with self.subTest(forecast=forecast):
+                save_budget_defaults(self.database_path, 0, 0, 0, forecast)
+                page = self.client.get("/?year=2098").get_data(as_text=True)
+                ticks = re.findall(
+                    r'class="year-chart-tick" style="bottom: ([^p]+)px"><span>([^<]+)<',
+                    page,
+                )
+                self.assertEqual(
+                    [(label, float(offset)) for offset, label in ticks], expected
+                )
+
     def test_monthly_spending_scale_includes_forecasts(self):
         save_budget_defaults(
             self.database_path,
@@ -434,6 +457,37 @@ class DashboardWebTests(unittest.TestCase):
         self.assertEqual(transactions[0].description, "Shop")
         year_response = self.client.get("/?year=2026")
         self.assertIn(b"Imported transactions:</strong> 0", year_response.data)
+
+    def test_manual_transaction_form_adds_several_rows_at_once(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-12-01"],
+            "category": ["Jedzenie", "Transport"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post("/transactions/add", data=data)
+
+        self.assertEqual(urlparse(response.location).query, "year=2026")
+        saved = list_transactions(self.database_path, 2026)
+        self.assertEqual({item.description for item in saved}, {"Shop", "Bus"})
+
+    def test_manual_transaction_rows_are_all_rejected_if_one_is_invalid(self):
+        data = {
+            "year": "2026",
+            "transaction_date": ["2026-11-20", "2026-11-21"],
+            "category": ["Jedzenie", "Invalid"],
+            "priority": ["Essential", "Essential"],
+            "amount": ["14.70", "5"],
+            "description": ["Shop", "Bus"],
+        }
+        response = self.client.post(
+            "/transactions/add", data=data, follow_redirects=True
+        )
+
+        self.assertIn(b"Row 2: Choose a valid transaction category.", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
 
     def test_manual_transaction_rejects_invalid_category(self):
         response = self.client.post(
@@ -616,6 +670,12 @@ class DashboardWebTests(unittest.TestCase):
         self.assertNotIn(b">Shop 02</td>", table)
         self.assertIn(b"filter_category=Jedzenie", table)
         self.assertIn(b"sort_order=desc", table)
+        clear_sort = re.search(
+            rb'href="([^"]*)" data-clear="transaction-sort', table
+        ).group(1)
+        self.assertIn(b"filter_category=Jedzenie", clear_sort)
+        self.assertNotIn(b"sort_", clear_sort)
+        self.assertIn(b'data-clear="transaction-filter-fields"', table)
         query["page"] = 2
         second = self.client.get("/", query_string=query)
         table = second.data.split(b'id="transaction-pages"', 1)[1]

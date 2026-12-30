@@ -168,8 +168,11 @@ each category segment; the all-priorities view shows each priority separately.
 
 ##### Transactions table
 
-Add transactions manually, including negative amounts for refunds. Clearing
-transaction data also removes manual entries.
+Add transactions manually, including negative amounts for refunds. Use **Add
+another** to enter several at once; they are saved together, and none are saved
+if a row is invalid. Clearing
+transaction data (**Menu** > **Clear imported data**) also removes manual
+entries.
 
 - Choose 25, 50, 100, or 250 rows per page. The selection applies immediately;
   without JavaScript, use **Apply**. Page changes keep the table in view.

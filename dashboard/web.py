@@ -3,6 +3,7 @@ import re
 import secrets
 from datetime import date, datetime
 from decimal import InvalidOperation
+from itertools import zip_longest
 from typing import Dict, List, Optional, Union
 
 from flask import (
@@ -32,7 +33,7 @@ from dashboard.finance import (
 from dashboard.importer import OriginalImportError, import_original_files
 from dashboard.store import (
     DuplicateReviewConflict,
-    add_manual_transaction,
+    add_manual_transactions,
     clear_imported_data,
     count_imported_transactions,
     list_duplicate_groups,
@@ -98,6 +99,33 @@ def _format_minor(value: int) -> str:
     whole, fraction = divmod(abs(value), 100)
     whole_text = "{:,}".format(whole).replace(",", " ")
     return "{}{},{:02d} zł".format(sign, whole_text, fraction)
+
+
+def _round_step(desired_step: int) -> int:
+    magnitude = 10 ** (len(str(desired_step)) - 1)
+    return next(
+        step
+        for step in (
+            magnitude,
+            2 * magnitude,
+            5 * magnitude // 2,
+            5 * magnitude,
+            10 * magnitude,
+        )
+        if step >= desired_step
+    )
+
+
+def _chart_ticks(maximum: int) -> list:
+    """Round y-axis values from zero up to the tallest bar of a 150px plot."""
+    step = _round_step(max(100, -(-maximum // 4)))
+    return [
+        {
+            "label": _format_minor(value).replace(",00 ", " "),
+            "offset": value * 150 / maximum if maximum else 0,
+        }
+        for value in range(0, maximum + 1, step)
+    ]
 
 
 def _format_input(value: int) -> str:
@@ -491,18 +519,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             maximum_value += padding
             value_range = maximum_value - minimum_value
         desired_step = (value_range + 1) // 2
-        magnitude = 10 ** (len(str(desired_step)) - 1)
-        tick_step = next(
-            step
-            for step in (
-                magnitude,
-                2 * magnitude,
-                5 * magnitude // 2,
-                5 * magnitude,
-                10 * magnitude,
-            )
-            if step >= desired_step
-        )
+        tick_step = _round_step(desired_step)
         minimum_tick = minimum_value // tick_step * tick_step
         maximum_tick = -(-maximum_value // tick_step) * tick_step
         padding = max(1, tick_step // 20)
@@ -576,6 +593,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
                 for details in year_details
             ]
         )
+        chart_ticks = _chart_ticks(chart_maximum)
         chart_priority_colors = ("#2f9466", "#4385bc", "#d4a72c", "#b7463c")
         chart_priority_legend = [
             {
@@ -641,6 +659,7 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             spending_table_rows=spending_table_rows,
             spending_chart=spending_chart,
             has_negative_chart_values=has_negative_chart_values,
+            chart_ticks=chart_ticks,
             chart_zero_position=chart_zero_position,
             chart_categories=chart_category_data,
             savings_points=savings_points,
@@ -660,6 +679,18 @@ def create_app(database_path: Optional[str] = None) -> Flask:
             filtered_transaction_count=filtered_transaction_count,
             transaction_filters=transaction_filters,
             transaction_query=transaction_query,
+            clear_sort_url=url_for(
+                "index",
+                year=year,
+                month=month,
+                per_page=page_size,
+                page=1,
+                **{
+                    field: value
+                    for field, value in transaction_query.items()
+                    if field not in ("sort_by", "sort_order")
+                },
+            ),
             selected_categories=selected_categories,
             selected_priorities=selected_priorities,
             transaction_filters_active=bool(selected_categories or selected_priorities)
@@ -761,32 +792,70 @@ def create_app(database_path: Optional[str] = None) -> Flask:
 
     @app.post("/transactions/add")
     def add_transaction():
+        rows = list(
+            zip_longest(
+                *(
+                    request.form.getlist(name)
+                    for name in (
+                        "transaction_date",
+                        "category",
+                        "priority",
+                        "amount",
+                        "description",
+                    )
+                ),
+                fillvalue="",
+            )
+        ) or [("",) * 5]
         try:
-            date_value = request.form.get("transaction_date", "").strip()
-            try:
-                parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
-            except ValueError as error:
-                raise ValueError("Enter a valid transaction date.") from error
-            if parsed_date.strftime("%Y-%m-%d") != date_value:
-                raise ValueError("Enter a valid transaction date.")
-            amount_value = request.form.get("amount", "").strip()
-            if not amount_value:
-                raise ValueError("Amount is required.")
-            add_manual_transaction(
-                app.config["DATABASE_PATH"],
-                date_value,
-                request.form.get("category", ""),
-                request.form.get("priority", ""),
-                parse_amount(amount_value),
-                request.form.get("description", ""),
-            )
-            flash("Transaction added.", "success")
-            return redirect(
-                url_for("index", year=parsed_date.year, month=parsed_date.month)
-            )
+            entries = []
+            dates = []
+            for number, row in enumerate(rows, 1):
+                date_value, category, priority, amount_value, description = row
+                date_value = date_value.strip()
+                amount_value = amount_value.strip()
+                try:
+                    try:
+                        parsed_date = datetime.strptime(date_value, "%Y-%m-%d")
+                    except ValueError as error:
+                        raise ValueError("Enter a valid transaction date.") from error
+                    if parsed_date.strftime("%Y-%m-%d") != date_value:
+                        raise ValueError("Enter a valid transaction date.")
+                    if not amount_value:
+                        raise ValueError("Amount is required.")
+                    amount_minor = parse_amount(amount_value)
+                except ValueError as error:
+                    if len(rows) == 1:
+                        raise
+                    raise ValueError("Row {}: {}".format(number, error)) from error
+                dates.append(parsed_date)
+                entries.append(
+                    (date_value, category, priority, amount_minor, description)
+                )
+            add_manual_transactions(app.config["DATABASE_PATH"], entries)
         except ValueError as error:
             flash(str(error), "error")
             return redirect(_dashboard_url(request.form))
+
+        flash(
+            (
+                "Transaction added."
+                if len(entries) == 1
+                else "{} transactions added.".format(len(entries))
+            ),
+            "success",
+        )
+        years = {date.year for date in dates}
+        if len(years) > 1:
+            return redirect(_dashboard_url(request.form))
+        months = {date.month for date in dates}
+        return redirect(
+            url_for(
+                "index",
+                year=years.pop(),
+                month=months.pop() if len(months) == 1 else None,
+            )
+        )
 
     @app.post("/ambiguous/bulk")
     def review_ambiguous_bulk():
