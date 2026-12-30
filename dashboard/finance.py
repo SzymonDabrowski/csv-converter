@@ -8,6 +8,8 @@ from dashboard.store import (
     TransactionRow,
     connect,
     list_transactions,
+    require_open_period,
+    require_open_period_for_year,
 )
 
 
@@ -157,6 +159,8 @@ def save_year_settings(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            require_open_period_for_year(connection, year)
             connection.execute(
                 """
                 INSERT INTO year_settings (year, opening_balance_minor, forecast_minor)
@@ -274,6 +278,9 @@ def save_year_monthly_overrides(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for item in overrides:
+                require_open_period(connection, year, item.month)
             connection.executemany(
                 """
                 INSERT INTO monthly_budgets (
@@ -305,6 +312,8 @@ def save_monthly_income_overrides(
     connection = connect(database_path)
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            require_open_period(connection, year, month)
             connection.execute(
                 """
                 INSERT INTO monthly_budgets (

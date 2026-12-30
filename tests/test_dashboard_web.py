@@ -39,6 +39,86 @@ class DashboardWebTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_completion_requires_explicit_reopen_and_disables_editing(self):
+        import_normalized_csv(
+            self.database_path,
+            "01.02.2026\tJedzenie\tEssential\t1,00\tShop\n",
+            "bank.csv",
+        )
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Complete - read-only", response.data)
+        self.assertIn(b'name="confirm" value="yes" required', response.data)
+        self.assertRegex(
+            response.get_data(as_text=True),
+            r'class="transaction-edit-open"[^>]+disabled',
+        )
+        self.assertNotIn(b'class="manual-transaction-form"', response.data)
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "reopen"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Confirm that you want to reopen", response.data)
+        self.assertIn(b"Complete - read-only", response.data)
+        response = self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "reopen", "confirm": "yes"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Open for edits", response.data)
+        self.assertIn(b'class="manual-transaction-form"', response.data)
+
+    def test_completion_blocks_direct_transaction_request(self):
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+        )
+        response = self.client.post(
+            "/transactions/add",
+            data={
+                "year": "2026",
+                "month": "2",
+                "transaction_date": "2026-02-01",
+                "category": "Jedzenie",
+                "priority": "Essential",
+                "amount": "1",
+                "description": "Shop",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"2026-02 is complete and read-only", response.data)
+        self.assertEqual(list_transactions(self.database_path, 2026), [])
+
+    def test_monthly_overrides_allow_open_months_when_another_is_complete(self):
+        self.client.post(
+            "/period/complete",
+            data={"year": "2026", "month": "2", "action": "complete"},
+        )
+        response = self.client.get("/?year=2026")
+        self.assertRegex(
+            response.get_data(as_text=True), r'name="salary_one_2"[^>]+disabled'
+        )
+        self.assertIn(b"February (done)", response.data)
+        response = self.client.post(
+            "/budget/months",
+            data={
+                "year": "2026",
+                "salary_one_1": "12",
+                "salary_two_1": "",
+                "mortgage_1": "",
+                "forecast_1": "",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Monthly overrides saved.", response.data)
+        self.assertEqual(
+            get_effective_budget(self.database_path, 2026, 1).salary_one_minor, 1200
+        )
+
     def test_dashboard_renders_local_year_month_and_forecast_views(self):
         import_normalized_csv(
             self.database_path,
