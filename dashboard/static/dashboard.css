@@ -49,6 +49,9 @@ body {
   display: flex;
   align-items: center;
   gap: 0.85rem;
+}
+
+.import-header {
   padding-bottom: 1rem;
   border-bottom: 1px solid #edf1ed;
 }
