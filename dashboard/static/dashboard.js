@@ -601,20 +601,35 @@ function updateManualTransactionRows(form) {
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest(".manual-transaction-add, .manual-transaction-remove");
+  const button = event.target.closest(
+    ".manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel",
+  );
   if (!button) {
     return;
   }
   const form = button.closest("form");
   const rows = form.querySelector(".manual-transaction-rows");
-  if (button.classList.contains("manual-transaction-add")) {
+  if (button.classList.contains("manual-transaction-cancel")) {
+    while (rows.children.length > 1) {
+      rows.lastElementChild.remove();
+    }
+    form.reset();
+    const amount = form.querySelector(".transaction-amount-field input");
+    transactionAmountValues.delete(amount);
+    amount.classList.remove("transaction-amount-rejected");
+    const details = form.closest("details");
+    details.open = false;
+    details.querySelector("summary").focus();
+  } else if (button.classList.contains("manual-transaction-add")) {
     const previous = rows.lastElementChild;
     const row = previous.cloneNode(true);
     row.querySelectorAll("input").forEach((input) => {
       input.value = input.type === "date"
         ? previous.querySelector("input[type='date']").value
         : "";
+      input.classList.remove("transaction-amount-rejected");
     });
+    row.querySelector(".transaction-amount-feedback").textContent = "";
     row.querySelectorAll("select").forEach((select) => {
       select.selectedIndex = 0;
     });
@@ -755,7 +770,7 @@ document.addEventListener("input", (event) => {
   const feedback = input.closest(".transaction-amount-group")
     .querySelector(".transaction-amount-feedback");
   if (!/^-?(?:[0-9]+(?:,[0-9]{0,2})?)?$/.test(normalized)) {
-    input.value = transactionAmountValues.get(input);
+    input.value = transactionAmountValues.get(input) || "";
     const position = Math.min(start, input.value.length);
     input.setSelectionRange(position, position);
     input.classList.add("transaction-amount-rejected");

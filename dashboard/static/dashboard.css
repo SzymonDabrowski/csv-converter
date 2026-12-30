@@ -1368,13 +1368,14 @@ h3 {
 .manual-transaction-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 0.6rem;
   margin-top: 0.9rem;
   padding-top: 0.9rem;
   border-top: 1px solid #edf1ed;
 }
 
 @media (min-width: 901px) {
-  .manual-transaction-row + .manual-transaction-row label > span {
+  .manual-transaction-row + .manual-transaction-row label > span:first-child {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -8,7 +8,7 @@
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
     <noscript>
       <style>
-        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove { display: none; }
+        #open-settings-dialog, #close-settings-dialog, #settings-menu, #settings-back, .income-edit-button, .manual-transaction-add, .manual-transaction-remove, .manual-transaction-cancel { display: none; }
         #settings-dialog:not([open]) { display: block; position: static; width: 100%; max-height: none; margin: 0 0 1rem; }
       </style>
     </noscript>
@@ -561,7 +561,15 @@
                     {% for priority in review_priorities %}<option value="{{ priority }}">{{ priority }}</option>{% endfor %}
                   </select>
                 </label>
-                <label><span>Amount</span> <input name="amount" type="number" step="0.01" required></label>
+                <div class="transaction-amount-group">
+                  <label><span>Amount</span>
+                    <span class="transaction-amount-field">
+                      <input name="amount" type="text" inputmode="decimal" placeholder="0,00" pattern="-?[0-9]+([.,][0-9]{1,2})?" title="Enter an amount with at most two decimal places. Use a minus sign for refunds." required>
+                      <span>zł</span>
+                    </span>
+                  </label>
+                  <span class="transaction-amount-feedback sr-only" role="status"></span>
+                </div>
                 <label><span>Description</span> <input name="description" type="text" pattern=".*\S.*" required></label>
                 <button class="secondary-button manual-transaction-remove" type="button" aria-label="Remove row" title="Remove row" disabled>
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"></path></svg>
@@ -570,6 +578,7 @@
             </div>
             <button class="secondary-button manual-transaction-add" type="button">+ Add another</button>
             <div class="manual-transaction-actions">
+              <button class="secondary-button manual-transaction-cancel" type="button">Cancel</button>
               <button class="manual-transaction-submit" type="submit">Add transaction</button>
             </div>
           </form>
