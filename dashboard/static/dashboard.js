@@ -86,6 +86,28 @@ document.querySelectorAll(".inline-income-form").forEach((form) => {
   });
 });
 
+const importDialog = document.querySelector("#import-dialog");
+if (importDialog) {
+  const form = importDialog.querySelector(".import-form");
+  const dropzone = form.querySelector(".import-dropzone");
+  const input = dropzone.querySelector("input");
+  const status = dropzone.querySelector(".import-file-status");
+  const prompt = status.textContent;
+  function showSelectedFiles() {
+    const names = Array.from(input.files, (file) => file.name);
+    status.textContent = names.join(", ") || prompt;
+  }
+  input.addEventListener("change", showSelectedFiles);
+  input.addEventListener("dragenter", () => dropzone.classList.add("is-dragging"));
+  ["dragleave", "drop"].forEach((type) => {
+    input.addEventListener(type, () => dropzone.classList.remove("is-dragging"));
+  });
+  importDialog.addEventListener("close", () => {
+    form.reset();
+    showSelectedFiles();
+  });
+}
+
 const settingsDialog = document.querySelector("#settings-dialog");
 if (settingsDialog) {
   const menu = settingsDialog.querySelector("#settings-menu");

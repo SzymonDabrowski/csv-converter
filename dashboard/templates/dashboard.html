@@ -77,17 +77,30 @@
       id="import-dialog"
       aria-labelledby="import-dialog-title"
     >
-      <div class="section-heading">
+      <div class="import-header">
+        <span class="import-header-icon">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+            <path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 12.5v3h13v-3"></path>
+          </svg>
+        </span>
         <div>
-          <p class="eyebrow">Original bank exports</p>
-          <h2 id="import-dialog-title">Run converter and import</h2>
+          <h2 id="import-dialog-title">Import transactions</h2>
+          <p class="subtle">Select CSV files, up to {{ config["MAX_CONTENT_LENGTH"] // (1024 * 1024) }} MB in total.</p>
         </div>
-        <button class="secondary-button" id="close-import-dialog" type="button">Close</button>
       </div>
-      <p class="subtle">Select one or more original bank CSV exports. The dashboard runs <code>run.bat</code> on only these files, imports <code>out_combined.csv</code>, excludes the converter's ignored rows, and queues ambiguous rows for your decision.</p>
       <form class="import-form" method="post" action="{{ url_for('import_original_csv') }}" enctype="multipart/form-data">
-        <input type="file" name="files" accept=".csv,text/csv" multiple required>
-        <button type="submit">Convert and import</button>
+        <div class="import-dropzone">
+          <input type="file" name="files" accept=".csv,text/csv" aria-label="Bank CSV files" multiple required>
+          <svg viewBox="0 0 64 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+            <path d="M8 3h32l21 21v47a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z"></path>
+            <path d="M40 3v15a6 6 0 0 0 6 6h15M32 60V38m0 0-9 9m9-9 9 9"></path>
+          </svg>
+          <span class="import-file-status" aria-live="polite">Drop files here or click to browse</span>
+        </div>
+        <div class="import-actions">
+          <button class="secondary-button" id="close-import-dialog" type="button">Cancel</button>
+          <button type="submit">Import</button>
+        </div>
       </form>
     </dialog>
 
