@@ -89,13 +89,6 @@
         <input type="file" name="files" accept=".csv,text/csv" multiple required>
         <button type="submit">Convert and import</button>
       </form>
-      <form class="clear-data-form" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
-        <label class="clear-confirm">
-          <input type="checkbox" name="confirm" value="yes" required>
-          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept in settings.
-        </label>
-        <button class="danger-button" type="submit">Clear imported data</button>
-      </form>
     </dialog>
 
     <main>
@@ -794,6 +787,7 @@
           <button type="button" data-settings-target="year">{{ year }} settings</button>
           <button type="button" data-settings-target="months">Monthly overrides</button>
           <button type="button" data-settings-target="recovery">Removed transactions</button>
+          <button type="button" data-settings-target="clear">Clear imported data</button>
         </nav>
         <form class="settings-form" data-settings-view="defaults" method="post" action="{{ url_for('update_defaults') }}">
           <input type="hidden" name="year" value="{{ year }}">
@@ -902,6 +896,14 @@
           <p class="empty-state">No removed transactions to recover.</p>
         {% endif %}
       </section>
+      <form class="settings-form" data-settings-view="clear" method="post" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Permanently remove all active transactions and ambiguous review rows? Budget settings and recoverable duplicate removals will be kept.');">
+        <h3>Clear imported data</h3>
+        <label class="clear-confirm">
+          <input type="checkbox" name="confirm" value="yes" required>
+          I understand this removes all active transactions, including manual entries, and ambiguous review rows. Recoverable duplicate removals are kept under Removed transactions.
+        </label>
+        <button class="danger-button" type="submit">Clear imported data</button>
+      </form>
       </dialog>
       <footer>All data stays in the local database: <code>{{ config["DATABASE_PATH"] }}</code></footer>
     </main>

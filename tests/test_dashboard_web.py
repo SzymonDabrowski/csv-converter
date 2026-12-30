@@ -132,6 +132,12 @@ class DashboardWebTests(unittest.TestCase):
                 self.assertIn(b'data-settings-target="year"', dialog)
                 self.assertIn(b'data-settings-target="months"', dialog)
                 self.assertIn(b'data-settings-target="recovery"', dialog)
+                self.assertIn(b'data-settings-target="clear"', dialog)
+                self.assertIn(b'action="/data/clear"', dialog)
+                import_dialog = response.data.split(b'id="import-dialog"', 1)[1].split(
+                    b"</dialog>", 1
+                )[0]
+                self.assertNotIn(b'action="/data/clear"', import_dialog)
                 self.assertIn(b"Monthly overrides for 2026", dialog)
                 self.assertIn(b'name="salary_one_1"', dialog)
                 self.assertIn(b'name="forecast_12"', dialog)

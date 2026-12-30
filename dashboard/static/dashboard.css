@@ -201,21 +201,11 @@ button:hover {
   background: #f3f6f3;
 }
 
-.clear-data-form {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.8rem;
-  margin-top: 1rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid #edf1ed;
-}
-
 .clear-confirm {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  margin-bottom: 1rem;
   font-weight: 500;
 }
 
