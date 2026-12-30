@@ -1,22 +1,30 @@
-# Project Name
+# CSV Converter and Finance Dashboard
 
 ## Overview
 
-This project is designed to process CSV files from a bank and perform various operations on the data to extract useful information. It leverages Python and includes modules for reading CSV files, defining bank structures, and processing data based on certain rules.
+Convert supported bank CSV exports into categorized transactions, then explore
+them in a local finance dashboard. The dashboard keeps transactions and budget
+settings on your machine and does not replace the converter CLI.
 
 ## Features
 
-- **CSV File Processing:** The project processes a CSV file containing bank data.
-- **Bank Module:** The `bank` module defines a structure for handling bank-related operations.
-- **Data Processing:** The project includes functionality to remove column names, filter and sort data, and handle ambiguous data.
-- **Category Management:** Categories are managed and compared, and priority exceptions are checked.
-- **Export Functionality:** Processed data can be exported to a new CSV file.
+- **Bank CSV conversion:** Process Millennium and Pekao SA exports, categorize
+  transactions, and write tab-delimited output.
+- **Local dashboard:** Import original exports, review ambiguous transactions and
+  possible duplicates, and add transactions manually.
+- **Spending views:** Explore year and month views with category and priority
+  totals, charts, and a filterable, sortable transactions table.
+- **Budget and savings:** Set salary and mortgage defaults, monthly overrides,
+  opening balances, and spending forecasts.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Python installed (version 3.9.13)
+- Python 3.9 (the project uses version 3.9.13).
+- Windows for importing bank exports through the dashboard. Running `run.bat`
+  directly requires `python3.9.exe` on PATH unless `BANK_CONVERTER_PYTHON` is set;
+  dashboard imports set it to the dashboard's Python interpreter.
 
 ### Installation
 
@@ -47,9 +55,9 @@ python bank_csv_converter.py input1.csv input2.csv -o output.csv
 ```
 
 - `input1.csv`, `input2.csv`: paths to supported bank CSV files.
-- Exact repeated source rows across different input files are included only once.
-  Rows that differ in any column are retained, and duplicate rows within one file
-  are preserved.
+- By default, exact source rows seen in an earlier input file are removed from
+  later files. Rows that differ in any column are retained, as are repeated rows
+  within a file when the row has not appeared in an earlier file.
 - `-o output.csv`: optional output filename. By default, one input produces
   `out_<filename>.csv` and multiple inputs produce `out_combined.csv`.
 - `--no-dedupe`: keep repeated source rows across input files.
@@ -78,82 +86,98 @@ converter, not the test suite.
 
 #### Using the dashboard
 
-The dashboard imports the converter's normalized, tab-delimited output; it does
-not replace the bank converter workflow or connect to a remote service. Install
-the project dependencies and start it locally:
+##### Start the dashboard
+
+Install the project dependencies and start the dashboard locally:
 
 ```powershell
 python dashboard_app.py
 ```
 
-Open `http://127.0.0.1:5000`, then select one or more original bank CSV exports.
-The dashboard stages only those files in a temporary directory, runs
-`run.bat`, imports regular rows from `out_combined.csv`, excludes rows from
-`out_combined_ignored.csv`, and queues rows from `out_combined_ambiguous.csv`
-for your review. Pending ambiguous rows do not affect spending totals. Assign a
-category and priority to add one as a transaction, or explicitly ignore it.
-Within one batch, exact raw rows appearing once per file are deduplicated across
-files. If a raw row occurs more than once in any one file, all copies across
-the batch are retained: regular transactions appear in duplicate review,
-ambiguous rows await classification, and ignored rows are excluded as usual.
-Regular duplicate candidates count toward spending until you decide which to keep.
-Select multiple ambiguous rows to ignore them in bulk, or accept those with
-their own category and priority selected; incomplete rows remain pending.
-Transactions and budget settings are stored in the local
-`bank_dashboard.sqlite3` file. The database is ignored by Git. To use a
-different local database file or port:
+Open `http://127.0.0.1:5000`. Transactions and budget settings stay on your
+machine in `bank_dashboard.sqlite3`, which is ignored by Git. To use a different
+local database or port:
 
 ```powershell
 python dashboard_app.py --database "C:\Users\you\Finance\dashboard.sqlite3" --port 5050
 ```
 
-The dashboard offers year and month views, a category-by-priority spending
-matrix, and spending charts. The month view stacks category spending by
-priority in a horizontal diverging chart: positive amounts extend right,
-negative amounts left, and each row shows net spending. When a month has
-negative amounts, a zero label and guide line mark the change in direction.
-Use the chart option to show empty categories in both the matrix and chart. The
-year view charts monthly spending and cumulative savings; the monthly spending
-chart can show total spending or stack all priorities. Click a priority in the
-legend to highlight it, and click it again to restore the full stack. Hover or
-focus a chart point or bar for its value, including each category segment in
-the month view; the all-priorities view shows each priority on a separate line.
-A monthly balance table shows actual and forecast
-values, with forecast months marked separately. Enter two salary defaults and a
-mortgage; month-specific values can override them. The summary labels default
-to Dorotka, Szymon, and Mortgage. Each year has an opening amount and monthly
-spending forecast. Use the menu beside Import to open settings and edit overrides
-for multiple months at once. In a month view, income and mortgage can also be
-edited from the summary. Blank override fields use the shared or yearly defaults.
-The initial forecast is 3,214 PLN per month; future months
-use the forecast unless you set a monthly override. Monthly balance is income
-minus mortgage minus spending, and the annual total adds each month's balance
-to the year's opening amount. Repeated transactions are imported rather than discarded and are
-marked as possible duplicates next to their descriptions. Transactions can also
-be added by hand, including negative amounts for refunds; matching manual entries are
-flagged as possible duplicates. Use Review duplicates above the transactions
-table to compare matching entries for the selected period and choose which to
-keep. Unselected entries are removed only after confirmation and remain in
-totals until then. In settings, removed duplicates can be restored individually
-or by removal group, or permanently deleted after confirmation. Restored
-entries return to duplicate review. Recovery remains local and has no automatic
-expiry; removals made before this feature cannot be recovered. Clearing active
-transaction data leaves recoverable removals in place. Future months continue
-to use their spending forecast for budget and savings calculations. The
-transactions table supports 25, 50, 100, or 250 rows per page. Changing the
-selection applies it immediately, and page changes keep the table in view.
-With JavaScript disabled, use Apply to change the page size. Filter by one or
-more categories and priorities using checkbox dropdowns, description, amount or
-date, and sort by date or amount in either direction. Amount filters accept
-decimal values with a comma or dot and up to two decimal places, including
-negative values for refunds. Enter
-filter dates as `dd.mm.yyyy`
-or use the calendar icon when supported by the browser. Filters combine and apply to the
-selected year or month; they do not change totals or charts.
-Clearing transaction data also removes
-manual entries. The dashboard's `run.bat`
-explicit-file mode processes only the files selected for that import and writes
-the converter outputs into its temporary workspace.
+##### Import transactions
+
+Select up to 20 original bank CSV exports per import. The upload request is
+limited to 10 MiB, including multipart overhead. The dashboard runs `run.bat`
+on only the selected files in a temporary directory, then reads the converter's
+tab-delimited output:
+
+- Regular rows from `out_combined.csv` become transactions.
+- Rows from `out_combined_ignored.csv` are excluded.
+- Rows from `out_combined_ambiguous.csv` await your decision and do not affect
+  spending totals. Assign each a category and priority, or ignore it. You can
+  accept or ignore multiple rows at once; incomplete rows remain pending.
+
+The dashboard does not replace the converter CLI or connect to a remote service.
+
+##### Review duplicates
+
+Within an import batch, exact raw rows appearing once per file are deduplicated
+across files. If a raw row occurs more than once in any one file, all copies
+across the batch are retained: regular rows appear in duplicate review,
+ambiguous rows await classification, and ignored rows are excluded as usual.
+Other matching transactions, including manual entries, are flagged as possible
+duplicates rather than discarded.
+
+Select **Review duplicates** above the transactions table to compare matches in
+the selected period and choose which to keep. Candidates count toward spending
+until unselected entries are removed after confirmation.
+
+In settings, restore removed duplicates individually or by removal group, or
+permanently delete them after confirmation. Restored entries return to duplicate
+review. Recovery stays local and has no automatic expiry; removals made before
+this feature cannot be recovered. Clearing active transaction data leaves
+recoverable removals in place.
+
+##### Budget and forecasts
+
+Set two salary defaults and a mortgage. The summary labels default to Dorotka,
+Szymon, and Mortgage. Each year also has an opening amount and monthly spending
+forecast. Use the menu beside **Import** to change settings or edit multiple
+monthly overrides. In a month view, income and mortgage can also be edited
+from the summary. Blank overrides use the shared or yearly defaults.
+
+The initial forecast is 3,214 PLN per month. Future months use the forecast
+unless overridden; they continue to use it for budget and savings calculations.
+The monthly balance is income minus mortgage minus spending. Cumulative savings
+start from the year's opening amount and add each month's balance. The monthly
+balance table distinguishes actual and forecast values.
+
+##### Views and charts
+
+The year and month views show transactions, spending by category and priority,
+and charts.
+
+- **Month:** The horizontal chart stacks category spending by priority, with
+  positive amounts to the right, negative amounts to the left, and net spending
+  on each row. A zero label and guide appear when there are negative amounts.
+  Use the chart option to show empty categories in both the matrix and chart.
+- **Year:** Charts show monthly spending and cumulative savings. Choose total
+  spending or all priorities; click a priority in the legend to highlight it,
+  and click again to restore the full stack.
+
+Hover over or focus a chart point or bar for its value. The month chart shows
+each category segment; the all-priorities view shows each priority separately.
+
+##### Transactions table
+
+Add transactions manually, including negative amounts for refunds. Clearing
+transaction data also removes manual entries.
+
+- Choose 25, 50, 100, or 250 rows per page. The selection applies immediately;
+  without JavaScript, use **Apply**. Page changes keep the table in view.
+- Filter by categories, priorities, description, amount, or date, and sort by
+  date or amount in either direction. Filters combine within the selected year
+  or month and do not change totals or charts.
+- Amount filters accept a comma or dot, up to two decimal places, and negative
+  values. Enter dates as `dd.mm.yyyy` or use the calendar icon when supported.
 
 ### Tests
 
@@ -175,4 +199,5 @@ If you'd like to contribute to this project, follow these steps:
 
 ### License
 
-This project is licensed under the [MIT License](LICENSE.txt). See the [LICENSE.txt](LICENSE.txt) file for the full license text.
+This project is licensed under the [MIT License](LICENSE.txt).
+See the [LICENSE.txt](LICENSE.txt) file for the full license text.
